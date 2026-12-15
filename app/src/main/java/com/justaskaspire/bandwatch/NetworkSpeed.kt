@@ -3,19 +3,38 @@ package com.justaskaspire.bandwatch
 import java.util.Locale
 import kotlin.math.roundToLong
 
+/** Independent mobile download (RX) and upload (TX) rates, in bytes per second. */
+data class TrafficRates(
+    val downloadBytesPerSecond: Long,
+    val uploadBytesPerSecond: Long
+)
+
 /**
  * Pure Kotlin helpers for mobile traffic-rate calculations and display.
- * All rates are combined RX + TX bytes per second.
+ * TrafficStats counters include mobile-network traffic from all apps.
  */
 object NetworkSpeed {
-    fun combinedBytesPerSecond(downloadDeltaBytes: Long, uploadDeltaBytes: Long, elapsedMillis: Long): Long {
+    fun rates(downloadDeltaBytes: Long, uploadDeltaBytes: Long, elapsedMillis: Long): TrafficRates =
+        TrafficRates(
+            bytesPerSecond(downloadDeltaBytes, elapsedMillis),
+            bytesPerSecond(uploadDeltaBytes, elapsedMillis)
+        )
+
+    fun bytesPerSecond(deltaBytes: Long, elapsedMillis: Long): Long {
         if (elapsedMillis <= 0L) return 0L
-        val download = downloadDeltaBytes.coerceAtLeast(0L).toDouble()
-        val upload = uploadDeltaBytes.coerceAtLeast(0L).toDouble()
-        return ((download + upload) * 1000.0 / elapsedMillis.toDouble()).roundToLong().coerceAtLeast(0L)
+        return (deltaBytes.coerceAtLeast(0L).toDouble() * 1000.0 / elapsedMillis.toDouble())
+            .roundToLong().coerceAtLeast(0L)
     }
 
-    /** Numeric part of the two-line status-bar indicator; unit is rendered below it. */
+    /** Retained for compatibility with any existing callers. */
+    fun combinedBytesPerSecond(downloadDeltaBytes: Long, uploadDeltaBytes: Long, elapsedMillis: Long): Long {
+        if (elapsedMillis <= 0L) return 0L
+        val total = downloadDeltaBytes.coerceAtLeast(0L).toDouble() +
+            uploadDeltaBytes.coerceAtLeast(0L).toDouble()
+        return (total * 1000.0 / elapsedMillis.toDouble()).roundToLong().coerceAtLeast(0L)
+    }
+
+    /** Numeric part of the compact status-bar indicator, showing download rate. */
     fun statusBarLabel(bytesPerSecond: Long?): String {
         if (bytesPerSecond == null) return "—"
         if (bytesPerSecond <= 0L) return "0"
