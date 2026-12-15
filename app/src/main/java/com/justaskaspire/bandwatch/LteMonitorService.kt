@@ -276,6 +276,7 @@ class LteMonitorService : Service() {
 
     private fun showUnavailable(reason: String) {
         currentBand = null
+        bandChangePolicy.resetCandidate()
         // Keep the last confirmed band through temporary cell-info failures to
         // avoid replaying the same Band 7 alert when readings recover.
         save(reason, -1, Int.MAX_VALUE, Int.MAX_VALUE, Int.MAX_VALUE)
