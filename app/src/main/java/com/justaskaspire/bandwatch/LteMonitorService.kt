@@ -41,7 +41,7 @@ class LteMonitorService : Service() {
     private var lastAlertedBand: String? = null
     private var currentBand: String? = null
     private var latestBandMessage = "Starting LTE monitor…"
-    private var latestSpeedText = "0 KB/s"
+    private var latestSpeedText = "↓ 0 KB/s  ↑ 0 KB/s"
     private var latestDownloadBytesPerSecond: Long? = 0L
     private var speedWasEnabled = true
     private var previousRxBytes: Long? = null
@@ -86,6 +86,9 @@ class LteMonitorService : Service() {
                 SubscriptionManager.getDefaultDataSubscriptionId()
             }
             if (selectedSubId == SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+                activeDataSubId = SubscriptionManager.INVALID_SUBSCRIPTION_ID
+                cellInfoRequestInFlight = false
+                cellInfoRequestToken++
                 showUnavailable("Android has not selected an active mobile-data SIM")
                 return
             }
@@ -197,7 +200,7 @@ class LteMonitorService : Service() {
         val oldTx = previousTxBytes
         val elapsed = now - previousSpeedSampleAt
         val rates = if (oldRx == null || oldTx == null || previousSpeedSampleAt == 0L) {
-            NetworkSpeed.TrafficRates(0L, 0L)
+            TrafficRates(0L, 0L)
         } else {
             NetworkSpeed.rates((rxBytes - oldRx).coerceAtLeast(0L),
                 (txBytes - oldTx).coerceAtLeast(0L), elapsed)
