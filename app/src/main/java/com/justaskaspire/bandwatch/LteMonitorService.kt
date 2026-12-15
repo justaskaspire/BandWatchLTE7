@@ -166,7 +166,7 @@ class LteMonitorService : Service() {
             .putInt("tower_pci", identity.pci)
             .putInt("tower_tac", identity.tac)
             .apply()
-        recordSignalSample(signal.rsrp, signal.rsrq, signal.rssnr)
+        recordSignalSample(band, signal.rsrp, signal.rsrq, signal.rssnr)
         if (band == "Band 3" || band == "Band 7") recordBandChange(band, earfcn, signal.rsrp, signal.rsrq, signal.rssnr)
         val simLabel = prefs.getString("active_sim_label", "Active data SIM") ?: "Active data SIM"
         updateNotification("$simLabel • $band • RSRP ${metric(signal.rsrp)} dBm")
@@ -252,11 +252,12 @@ class LteMonitorService : Service() {
         prefs.edit().putString("history_json", trimmed.toString()).putString("history_last_band", band).apply()
     }
 
-    private fun recordSignalSample(rsrp: Int, rsrq: Int, sinr: Int) {
+    private fun recordSignalSample(band: String, rsrp: Int, rsrq: Int, sinr: Int) {
         if (rsrp == Int.MAX_VALUE || rsrp == Int.MIN_VALUE) return
         val samples = try { JSONArray(prefs.getString("signal_samples", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
         samples.put(JSONObject().apply {
             put("time", System.currentTimeMillis())
+            put("band", band)
             put("rsrp", rsrp)
             put("rsrq", rsrq)
             put("sinr", sinr)
