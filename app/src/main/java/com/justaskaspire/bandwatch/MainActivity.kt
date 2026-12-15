@@ -346,6 +346,29 @@ class MainActivity : Activity() {
                 item.optInt("rsrq", Int.MAX_VALUE), item.optInt("sinr", Int.MAX_VALUE))
         }
         val comparison = SignalQualityAnalyzer.compare(bandSamples)
+        val performanceJson = try {
+            JSONArray(prefs.getString("performance_history_json", "[]") ?: "[]")
+        } catch (_: Exception) { JSONArray() }
+        val performancePoints = (0 until performanceJson.length()).mapNotNull { index ->
+            val item = performanceJson.optJSONObject(index) ?: return@mapNotNull null
+            val sampleCount = item.optInt("samples", 0).coerceAtLeast(0)
+            if (sampleCount == 0) return@mapNotNull null
+            PerformanceMinute(
+                timestamp = item.optLong("timestamp", 0L),
+                averageDownloadBytesPerSecond = item.optLong("download_avg", 0L).coerceAtLeast(0L),
+                averageUploadBytesPerSecond = item.optLong("upload_avg", 0L).coerceAtLeast(0L),
+                peakDownloadBytesPerSecond = item.optLong("download_peak", 0L).coerceAtLeast(0L),
+                peakUploadBytesPerSecond = item.optLong("upload_peak", 0L).coerceAtLeast(0L),
+                sampleCount = sampleCount,
+                onlineSampleCount = item.optInt("online_samples", 0).coerceIn(0, sampleCount)
+            )
+        }.sortedBy { it.timestamp }
+        val dayAgo = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+        val lastDayPerformance = performancePoints.filter { it.timestamp >= dayAgo }
+        val performanceSummary = PerformanceHistoryStats.summarize(lastDayPerformance)
+        val performanceChartPoints = lastDayPerformance.takeLast(60).map {
+            PerformanceChartPoint(it.timestamp, it.averageDownloadBytesPerSecond, it.averageUploadBytesPerSecond)
+        }
         val chartPoints = (0 until samples.length()).mapNotNull { index ->
             val item = samples.optJSONObject(index) ?: return@mapNotNull null
             val band = item.optString("band", "")
@@ -353,6 +376,42 @@ class MainActivity : Activity() {
             if ((band != "Band 3" && band != "Band 7") || rsrp !in -160..0) return@mapNotNull null
             SignalHistoryPoint(item.optLong("time", 0L), band, rsrp)
         }
+        val performanceCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = rounded(panel, 17)
+        }
+        performanceCard.addView(label("MOBILE PERFORMANCE • LAST 24 HOURS", 12f, cyan, true))
+        if (performanceSummary == null) {
+            performanceCard.addView(label(
+                "No performance history yet. Keep LTE monitoring running to collect minute-by-minute mobile speed and connectivity samples.",
+                10f, muted, false
+            ).apply { setPadding(0, dp(8), 0, dp(6)) })
+        } else {
+            performanceCard.addView(label(
+                "Average  ↓ ${NetworkSpeed.format(performanceSummary.averageDownloadBytesPerSecond)}   ↑ ${NetworkSpeed.format(performanceSummary.averageUploadBytesPerSecond)}",
+                11f, Color.WHITE, true
+            ).apply { setPadding(0, dp(9), 0, dp(5)) })
+            performanceCard.addView(label(
+                "Peak  ↓ ${NetworkSpeed.format(performanceSummary.peakDownloadBytesPerSecond)}   ↑ ${NetworkSpeed.format(performanceSummary.peakUploadBytesPerSecond)}",
+                10f, muted, false
+            ).apply { setPadding(0, dp(3), 0, dp(5)) })
+            performanceCard.addView(label(
+                "Validated mobile internet: ${performanceSummary.onlinePercent}% of recorded samples • ${performanceSummary.sampleCount} one-second samples",
+                9f, muted, false
+            ).apply { setPadding(0, dp(3), 0, dp(6)) })
+        }
+        performanceCard.addView(label("THROUGHPUT TREND • LAST 60 MINUTES", 10f, muted, true)
+            .apply { setPadding(0, dp(8), 0, dp(4)) })
+        performanceCard.addView(label("Download cyan • Upload green • minute averages", 9f, muted, false)
+            .apply { setPadding(0, 0, 0, dp(4)) })
+        performanceCard.addView(PerformanceHistoryChart(this).apply {
+            points = performanceChartPoints
+            layoutParams = LinearLayout.LayoutParams(-1, dp(175))
+            contentDescription = "Mobile download and upload speed history for the last 60 minutes"
+        })
+        root.addView(performanceCard)
+        root.addView(space(10))
         val comparisonCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))

@@ -15,6 +15,8 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.net.TrafficStats
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -51,6 +53,7 @@ class LteMonitorService : Service() {
     private var cellInfoRequestToken = 0L
     private val speedAlertPolicy = SpeedAlertPolicy()
     private val bandChangePolicy = BandChangePolicy()
+    private val performanceAccumulator = PerformanceMinuteAccumulator()
 
     private val poller = object : Runnable {
         override fun run() { requestNetworkReading(); handler.postDelayed(this, 5000) }
@@ -168,7 +171,6 @@ class LteMonitorService : Service() {
             .putInt("tower_tac", identity.tac)
             .apply()
         recordSignalSample(band, signal.rsrp, signal.rsrq, signal.rssnr)
-        if (band == "Band 3" || band == "Band 7") recordBandChange(band, earfcn, signal.rsrp, signal.rsrq, signal.rssnr)
         val simLabel = prefs.getString("active_sim_label", "Active data SIM") ?: "Active data SIM"
         updateNotification("$simLabel • $band • RSRP ${metric(signal.rsrp)} dBm")
         val confirmedChange = bandChangePolicy.update(band, SystemClock.elapsedRealtime())
@@ -184,20 +186,16 @@ class LteMonitorService : Service() {
 
     private fun sampleMobileSpeed() {
         val enabled = prefs.getBoolean("speed_indicator_enabled", true)
-        if (!enabled) {
+        if (enabled != speedWasEnabled) {
+            speedWasEnabled = enabled
             previousRxBytes = null; previousTxBytes = null; previousSpeedSampleAt = 0L
-            if (speedWasEnabled) { speedWasEnabled = false; refreshOngoingNotification() }
-            return
-        }
-        if (!speedWasEnabled) {
-            speedWasEnabled = true
-            previousRxBytes = null; previousTxBytes = null; previousSpeedSampleAt = 0L
+            if (!enabled) refreshOngoingNotification()
         }
         val rxBytes = TrafficStats.getMobileRxBytes()
         val txBytes = TrafficStats.getMobileTxBytes()
         if (rxBytes < 0L || txBytes < 0L) {
             previousRxBytes = null; previousTxBytes = null; previousSpeedSampleAt = 0L
-            setSpeedRates(null, null)
+            if (enabled) setSpeedRates(null, null)
             return
         }
         val now = SystemClock.elapsedRealtime()
@@ -211,6 +209,17 @@ class LteMonitorService : Service() {
                 (txBytes - oldTx).coerceAtLeast(0L), elapsed)
         }
         previousRxBytes = rxBytes; previousTxBytes = txBytes; previousSpeedSampleAt = now
+
+        // History collection is independent of the optional status-bar speed display.
+        val completedMinute = performanceAccumulator.addSample(
+            System.currentTimeMillis(),
+            rates.downloadBytesPerSecond,
+            rates.uploadBytesPerSecond,
+            hasValidatedMobileInternet()
+        )
+        if (completedMinute != null) persistPerformanceMinute(completedMinute)
+
+        if (!enabled) return
         setSpeedRates(rates.downloadBytesPerSecond, rates.uploadBytesPerSecond)
         // Configurable download-only alerts; one alert per upward level with a 60s cooldown.
         val enabledThresholds = listOf(50, 100, 200, 300, 500)
@@ -220,6 +229,47 @@ class LteMonitorService : Service() {
             rates.downloadBytesPerSecond, enabledThresholds, now
         )
         if (crossedThreshold != null) SoundEffects.play(this, SoundEffects.Event.SPEED)
+    }
+
+    private fun hasValidatedMobileInternet(): Boolean {
+        return try {
+            val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            manager.allNetworks.any { network ->
+                val capabilities = manager.getNetworkCapabilities(network)
+                capabilities != null &&
+                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun persistPerformanceMinute(point: PerformanceMinute) {
+        val history = try {
+            JSONArray(prefs.getString("performance_history_json", "[]") ?: "[]")
+        } catch (_: Exception) {
+            JSONArray()
+        }
+        val updated = JSONArray()
+        for (index in 0 until history.length()) {
+            val item = history.optJSONObject(index) ?: continue
+            if (item.optLong("timestamp", -1L) != point.timestamp) updated.put(item)
+        }
+        updated.put(JSONObject().apply {
+            put("timestamp", point.timestamp)
+            put("download_avg", point.averageDownloadBytesPerSecond)
+            put("upload_avg", point.averageUploadBytesPerSecond)
+            put("download_peak", point.peakDownloadBytesPerSecond)
+            put("upload_peak", point.peakUploadBytesPerSecond)
+            put("samples", point.sampleCount)
+            put("online_samples", point.onlineSampleCount)
+        })
+        val trimmed = JSONArray()
+        val first = (updated.length() - 1440).coerceAtLeast(0)
+        for (index in first until updated.length()) trimmed.put(updated.getJSONObject(index))
+        prefs.edit().putString("performance_history_json", trimmed.toString()).apply()
     }
 
     private fun setSpeedRates(downloadBytesPerSecond: Long?, uploadBytesPerSecond: Long?) {
@@ -372,6 +422,7 @@ class LteMonitorService : Service() {
     private fun metric(value: Int) = if (value == Int.MAX_VALUE) "—" else value.toString()
     override fun onDestroy() {
         handler.removeCallbacks(poller); handler.removeCallbacks(speedPoller)
+        performanceAccumulator.finish()?.let { persistPerformanceMinute(it) }
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null
