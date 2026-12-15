@@ -50,7 +50,6 @@ class LteMonitorService : Service() {
     private var cellInfoRequestInFlight = false
     private var cellInfoRequestStartedAt = 0L
     private var cellInfoRequestToken = 0L
-    private var aboveSpeedThresholdSince = 0L
     private val speedAlertPolicy = SpeedAlertPolicy()
 
     private val poller = object : Runnable {
