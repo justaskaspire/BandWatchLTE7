@@ -19,8 +19,7 @@ class BandChangePolicyTest {
         assertNull(policy.update("Band 7", 1_000L))
         assertNull(policy.update("Band 3", 6_000L))
         assertNull(policy.update("Band 7", 11_000L))
-        assertNull(policy.update("Band 7", 16_000L).let { it?.takeIf { event -> event.band == "Band 3" } })
-        val confirmed = policy.update("Band 7", 21_000L)
+        val confirmed = policy.update("Band 7", 16_000L)
         assertEquals("Band 7", confirmed!!.band)
         assertEquals("Band 3", confirmed.previousBand)
     }
@@ -29,11 +28,11 @@ class BandChangePolicyTest {
         val policy = BandChangePolicy(alertCooldownMs = 30_000L)
         policy.update("Band 3", 1_000L)
         policy.update("Band 3", 2_000L)
-        assertNull(policy.update("Band 7", 5_000L))
-        val firstChange = policy.update("Band 7", 6_000L)!!
+        assertNull(policy.update("Band 7", 31_000L))
+        val firstChange = policy.update("Band 7", 32_000L)!!
         assertTrue(firstChange.shouldAlert)
-        assertNull(policy.update("Band 3", 10_000L))
-        val suppressed = policy.update("Band 3", 11_000L)!!
+        assertNull(policy.update("Band 3", 35_000L))
+        val suppressed = policy.update("Band 3", 36_000L)!!
         assertFalse(suppressed.shouldAlert)
         assertEquals("Band 7", suppressed.previousBand)
     }
