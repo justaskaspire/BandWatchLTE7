@@ -38,7 +38,6 @@ class LteMonitorService : Service() {
     private var activeDataSubId: Int = SubscriptionManager.INVALID_SUBSCRIPTION_ID
     private val prefs by lazy { getSharedPreferences("bandwatch", MODE_PRIVATE) }
     private var lastBand: String? = null
-    private var lastAlertedBand: String? = null
     private var currentBand: String? = null
     private var latestBandMessage = "Starting LTE monitor…"
     private var latestSpeedText = "↓ 0 KB/s  ↑ 0 KB/s"
@@ -51,6 +50,7 @@ class LteMonitorService : Service() {
     private var cellInfoRequestStartedAt = 0L
     private var cellInfoRequestToken = 0L
     private val speedAlertPolicy = SpeedAlertPolicy()
+    private val bandChangePolicy = BandChangePolicy()
 
     private val poller = object : Runnable {
         override fun run() { requestNetworkReading(); handler.postDelayed(this, 5000) }
@@ -64,6 +64,7 @@ class LteMonitorService : Service() {
         telephony = getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
         subscriptionManager = getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as SubscriptionManager
         lastBand = prefs.getString("history_last_band", null)
+        bandChangePolicy.restore(lastBand)
         currentBand = prefs.getString("band", null)?.takeIf { it == "Band 3" || it == "Band 7" }
         speedWasEnabled = prefs.getBoolean("speed_indicator_enabled", true)
         createChannels()
@@ -166,14 +167,19 @@ class LteMonitorService : Service() {
             .putInt("tower_pci", identity.pci)
             .putInt("tower_tac", identity.tac)
             .apply()
-        recordSignalSample(signal.rsrp, signal.rsrq, signal.rssnr)
+        recordSignalSample(band, signal.rsrp, signal.rsrq, signal.rssnr)
         if (band == "Band 3" || band == "Band 7") recordBandChange(band, earfcn, signal.rsrp, signal.rsrq, signal.rssnr)
         val simLabel = prefs.getString("active_sim_label", "Active data SIM") ?: "Active data SIM"
         updateNotification("$simLabel • $band • RSRP ${metric(signal.rsrp)} dBm")
-        if (band == "Band 7" && lastAlertedBand != "Band 7") sendBand7Alert()
-        if (band == "Band 3" && lastAlertedBand != "Band 3") SoundEffects.play(this, SoundEffects.Event.BAND3)
-        lastAlertedBand = band
-        if (band == "Band 3" || band == "Band 7") lastBand = band
+        val confirmedChange = bandChangePolicy.update(band, SystemClock.elapsedRealtime())
+        if (confirmedChange != null) {
+            recordBandChange(band, earfcn, signal.rsrp, signal.rsrq, signal.rssnr)
+            if (confirmedChange.shouldAlert) {
+                if (band == "Band 7") sendBand7Alert()
+                else SoundEffects.play(this, SoundEffects.Event.BAND3)
+            }
+            lastBand = band
+        }
     }
 
     private fun sampleMobileSpeed() {
@@ -252,11 +258,12 @@ class LteMonitorService : Service() {
         prefs.edit().putString("history_json", trimmed.toString()).putString("history_last_band", band).apply()
     }
 
-    private fun recordSignalSample(rsrp: Int, rsrq: Int, sinr: Int) {
+    private fun recordSignalSample(band: String, rsrp: Int, rsrq: Int, sinr: Int) {
         if (rsrp == Int.MAX_VALUE || rsrp == Int.MIN_VALUE) return
         val samples = try { JSONArray(prefs.getString("signal_samples", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
         samples.put(JSONObject().apply {
             put("time", System.currentTimeMillis())
+            put("band", band)
             put("rsrp", rsrp)
             put("rsrq", rsrq)
             put("sinr", sinr)
@@ -269,6 +276,7 @@ class LteMonitorService : Service() {
 
     private fun showUnavailable(reason: String) {
         currentBand = null
+        bandChangePolicy.resetCandidate()
         // Keep the last confirmed band through temporary cell-info failures to
         // avoid replaying the same Band 7 alert when readings recover.
         save(reason, -1, Int.MAX_VALUE, Int.MAX_VALUE, Int.MAX_VALUE)
