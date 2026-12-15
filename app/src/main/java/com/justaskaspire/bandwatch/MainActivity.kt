@@ -432,7 +432,7 @@ class MainActivity : Activity() {
         root.addView(soundCard)
         root.addView(space(10))
         root.addView(infoCard("About the speed reading",
-            "BandWatch combines mobile download (RX) and upload (TX) traffic. It refreshes about once per second and does not include Wi-Fi traffic."))
+            "BandWatch shows mobile download (RX) and upload (TX) rates separately. It refreshes about once per second and does not include Wi-Fi traffic."))
         root.addView(space(10))
         root.addView(infoCard("LTE monitoring",
             "Band 3 / Band 7 detection and Band 7 alerts run in the background. Keep Phone permission and Location Services enabled."))
@@ -521,18 +521,21 @@ class MainActivity : Activity() {
         val txBytes = TrafficStats.getMobileTxBytes()
         if (rxBytes < 0L || txBytes < 0L) {
             previousRxBytes = null; previousTxBytes = null; previousSpeedSampleAt = 0L
-            speedValue.text = "— KB/s"
+            speedValue.text = "↓ — KB/s   ↑ — KB/s"
             return
         }
         val now = SystemClock.elapsedRealtime()
         val oldRx = previousRxBytes
         val oldTx = previousTxBytes
         val elapsed = now - previousSpeedSampleAt
-        val bytesPerSecond = if (oldRx == null || oldTx == null || previousSpeedSampleAt == 0L) 0L
-        else NetworkSpeed.combinedBytesPerSecond((rxBytes - oldRx).coerceAtLeast(0L),
-            (txBytes - oldTx).coerceAtLeast(0L), elapsed)
+        val rates = if (oldRx == null || oldTx == null || previousSpeedSampleAt == 0L) {
+            NetworkSpeed.TrafficRates(0L, 0L)
+        } else {
+            NetworkSpeed.rates((rxBytes - oldRx).coerceAtLeast(0L),
+                (txBytes - oldTx).coerceAtLeast(0L), elapsed)
+        }
         previousRxBytes = rxBytes; previousTxBytes = txBytes; previousSpeedSampleAt = now
-        speedValue.text = NetworkSpeed.format(bytesPerSecond)
+        speedValue.text = "↓ ${NetworkSpeed.format(rates.downloadBytesPerSecond)}   ↑ ${NetworkSpeed.format(rates.uploadBytesPerSecond)}"
     }
 
     private fun refresh() {
