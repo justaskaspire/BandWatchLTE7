@@ -50,8 +50,7 @@ class LteMonitorService : Service() {
     private var cellInfoRequestInFlight = false
     private var cellInfoRequestStartedAt = 0L
     private var cellInfoRequestToken = 0L
-    private var aboveSpeedThresholdSince = 0L
-    private var speedAlertPlayed = false
+    private val speedAlertPolicy = SpeedAlertPolicy()
 
     private val poller = object : Runnable {
         override fun run() { requestNetworkReading(); handler.postDelayed(this, 5000) }
@@ -207,17 +206,14 @@ class LteMonitorService : Service() {
         }
         previousRxBytes = rxBytes; previousTxBytes = txBytes; previousSpeedSampleAt = now
         setSpeedRates(rates.downloadBytesPerSecond, rates.uploadBytesPerSecond)
-        // The existing speed sound now follows download speed only.
-        if (rates.downloadBytesPerSecond >= 90L * 1024L) {
-            if (aboveSpeedThresholdSince == 0L) aboveSpeedThresholdSince = now
-            if (!speedAlertPlayed && now - aboveSpeedThresholdSince >= 5000L) {
-                SoundEffects.play(this, SoundEffects.Event.SPEED)
-                speedAlertPlayed = true
-            }
-        } else {
-            aboveSpeedThresholdSince = 0L
-            speedAlertPlayed = false
-        }
+        // Configurable download-only alerts; one alert per upward level with a 60s cooldown.
+        val enabledThresholds = listOf(50, 100, 200, 300, 500)
+            .filter { prefs.getBoolean("speed_alert_${it}", true) }
+            .toSet()
+        val crossedThreshold = speedAlertPolicy.update(
+            rates.downloadBytesPerSecond, enabledThresholds, now
+        )
+        if (crossedThreshold != null) SoundEffects.play(this, SoundEffects.Event.SPEED)
     }
 
     private fun setSpeedRates(downloadBytesPerSecond: Long?, uploadBytesPerSecond: Long?) {

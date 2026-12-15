@@ -410,7 +410,13 @@ class MainActivity : Activity() {
         addSoundSwitch(soundCard, "Sound effects", "Enable or disable all BandWatch sounds.", "sound_master", true)
         addSoundSwitch(soundCard, "Band 7 detected", "Radar pulse", "sound_band7", true, SoundEffects.Event.BAND7)
         addSoundSwitch(soundCard, "Band 3 detected", "Low digital tone", "sound_band3", true, SoundEffects.Event.BAND3)
-        addSoundSwitch(soundCard, "Speed above 90 KB/s", "Success chime after 5 seconds", "sound_speed", true, SoundEffects.Event.SPEED)
+        addSoundSwitch(soundCard, "Speed threshold alerts", "Download speed thresholds • 60-second cooldown", "sound_speed", true, SoundEffects.Event.SPEED)
+        listOf(50, 100, 200, 300, 500).forEach { threshold ->
+            addSoundSwitch(
+                soundCard, "At or above ${threshold} KB/s", "Alert when download speed rises through this level",
+                "speed_alert_${threshold}", true
+            )
+        }
         addSoundSwitch(soundCard, "Monitoring started", "Power-up sound", "sound_start", true, SoundEffects.Event.START)
         addSoundSwitch(soundCard, "Monitoring stopped", "Power-down sound", "sound_stop", true, SoundEffects.Event.STOP)
         soundCard.addView(space(8))
