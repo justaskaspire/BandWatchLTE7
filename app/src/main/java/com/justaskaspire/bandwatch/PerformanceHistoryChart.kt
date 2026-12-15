@@ -55,7 +55,9 @@ class PerformanceHistoryChart @JvmOverloads constructor(
         val bottom = height - 22f * density
         if (right <= left || bottom <= top) return
 
-        val valid = points.takeLast(60)
+        val windowEnd = System.currentTimeMillis()
+        val windowStart = windowEnd - 60L * 60L * 1000L
+        val valid = points.filter { it.timestamp in windowStart..windowEnd }.takeLast(60)
         val maximum = max(1L, valid.maxOfOrNull {
             max(it.downloadBytesPerSecond, it.uploadBytesPerSecond)
         } ?: 1L).toDouble()
@@ -70,13 +72,13 @@ class PerformanceHistoryChart @JvmOverloads constructor(
             return
         }
         if (valid.size > 1) {
-            val step = (right - left) / (valid.size - 1).toFloat()
-            drawSeries(canvas, valid, left, bottom, step, maximum, true, downloadPaint)
-            drawSeries(canvas, valid, left, bottom, step, maximum, false, uploadPaint)
+            drawSeries(canvas, valid, left, right, top, bottom, windowStart, windowEnd, maximum, true, downloadPaint)
+            drawSeries(canvas, valid, left, right, top, bottom, windowStart, windowEnd, maximum, false, uploadPaint)
         } else {
             val p = valid.first()
-            canvas.drawCircle((left + right) / 2f, yFor(p.downloadBytesPerSecond.toDouble(), top, bottom, maximum), 4f * density, downloadPaint)
-            canvas.drawCircle((left + right) / 2f, yFor(p.uploadBytesPerSecond.toDouble(), top, bottom, maximum), 3f * density, uploadPaint)
+            val x = xFor(p.timestamp, left, right, windowStart, windowEnd)
+            canvas.drawCircle(x, yFor(p.downloadBytesPerSecond.toDouble(), top, bottom, maximum), 4f * density, downloadPaint)
+            canvas.drawCircle(x, yFor(p.uploadBytesPerSecond.toDouble(), top, bottom, maximum), 3f * density, uploadPaint)
         }
         canvas.drawText("60 min ago", left, height.toFloat() - 4f, textPaint)
         val now = "Now"
@@ -87,21 +89,36 @@ class PerformanceHistoryChart @JvmOverloads constructor(
         canvas: Canvas,
         values: List<PerformanceChartPoint>,
         left: Float,
+        right: Float,
+        top: Float,
         bottom: Float,
-        step: Float,
+        windowStart: Long,
+        windowEnd: Long,
         maximum: Double,
         download: Boolean,
         paint: Paint
     ) {
-        val top = 12f * resources.displayMetrics.density
         for (i in 1 until values.size) {
-            val a = if (download) values[i - 1].downloadBytesPerSecond else values[i - 1].uploadBytesPerSecond
-            val b = if (download) values[i].downloadBytesPerSecond else values[i].uploadBytesPerSecond
+            val previous = values[i - 1]
+            val current = values[i]
+            // Do not draw a continuous line across periods when monitoring was stopped.
+            if (current.timestamp - previous.timestamp > 120_000L) continue
+            val a = if (download) previous.downloadBytesPerSecond else previous.uploadBytesPerSecond
+            val b = if (download) current.downloadBytesPerSecond else current.uploadBytesPerSecond
             canvas.drawLine(
-                left + (i - 1) * step, yFor(a.toDouble(), top, bottom, maximum),
-                left + i * step, yFor(b.toDouble(), top, bottom, maximum), paint
+                xFor(previous.timestamp, left, right, windowStart, windowEnd),
+                yFor(a.toDouble(), top, bottom, maximum),
+                xFor(current.timestamp, left, right, windowStart, windowEnd),
+                yFor(b.toDouble(), top, bottom, maximum),
+                paint
             )
         }
+    }
+
+    private fun xFor(timestamp: Long, left: Float, right: Float, start: Long, end: Long): Float {
+        val fraction = ((timestamp - start).toDouble() / (end - start).coerceAtLeast(1L))
+            .toFloat().coerceIn(0f, 1f)
+        return left + fraction * (right - left)
     }
 
     private fun yFor(value: Double, top: Float, bottom: Float, maximum: Double): Float =
