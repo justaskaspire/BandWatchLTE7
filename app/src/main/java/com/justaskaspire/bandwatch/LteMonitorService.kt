@@ -41,12 +41,15 @@ class LteMonitorService : Service() {
     private var lastAlertedBand: String? = null
     private var currentBand: String? = null
     private var latestBandMessage = "Starting LTE monitor…"
-    private var latestSpeedText = "0 KB/s"
-    private var latestSpeedBytesPerSecond: Long? = 0L
+    private var latestSpeedText = "↓ 0 KB/s  ↑ 0 KB/s"
+    private var latestDownloadBytesPerSecond: Long? = 0L
     private var speedWasEnabled = true
     private var previousRxBytes: Long? = null
     private var previousTxBytes: Long? = null
     private var previousSpeedSampleAt = 0L
+    private var cellInfoRequestInFlight = false
+    private var cellInfoRequestStartedAt = 0L
+    private var cellInfoRequestToken = 0L
     private var aboveSpeedThresholdSince = 0L
     private var speedAlertPlayed = false
 
@@ -83,8 +86,15 @@ class LteMonitorService : Service() {
                 SubscriptionManager.getDefaultDataSubscriptionId()
             }
             if (selectedSubId == SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+                activeDataSubId = SubscriptionManager.INVALID_SUBSCRIPTION_ID
+                cellInfoRequestInFlight = false
+                cellInfoRequestToken++
                 showUnavailable("Android has not selected an active mobile-data SIM")
                 return
+            }
+            if (activeDataSubId != selectedSubId) {
+                cellInfoRequestInFlight = false
+                cellInfoRequestToken++
             }
             activeDataSubId = selectedSubId
             val info = subscriptionManager.activeSubscriptionInfoList
@@ -97,20 +107,41 @@ class LteMonitorService : Service() {
 
             val dataTelephony = telephony.createForSubscriptionId(selectedSubId)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                // Avoid queuing overlapping asynchronous cell-info requests.
+                if (cellInfoRequestInFlight &&
+                    SystemClock.elapsedRealtime() - cellInfoRequestStartedAt < 15_000L) return
+
+                cellInfoRequestInFlight = true
+                cellInfoRequestStartedAt = SystemClock.elapsedRealtime()
+                val requestToken = ++cellInfoRequestToken
                 dataTelephony.requestCellInfoUpdate(mainExecutor, object : TelephonyManager.CellInfoCallback() {
                     override fun onCellInfo(cellInfo: MutableList<CellInfo>) {
+                        if (requestToken != cellInfoRequestToken || !cellInfoRequestInFlight) return
+                        cellInfoRequestInFlight = false
                         if (activeDataSubId == selectedSubId) processCellInfo(cellInfo)
                     }
                     override fun onError(errorCode: Int, detail: Throwable?) {
+                        if (requestToken != cellInfoRequestToken || !cellInfoRequestInFlight) return
+                        cellInfoRequestInFlight = false
                         if (activeDataSubId == selectedSubId) showUnavailable("SIM cell-info request failed ($errorCode)")
                     }
                 })
+                handler.postDelayed({
+                    if (requestToken == cellInfoRequestToken && cellInfoRequestInFlight) {
+                        cellInfoRequestInFlight = false
+                        showUnavailable("Cell-info request timed out — retrying")
+                    }
+                }, 15_000L)
             } else if (activeDataSubId == selectedSubId) {
                 processCellInfo(dataTelephony.allCellInfo)
             }
         } catch (_: SecurityException) {
+            cellInfoRequestInFlight = false
+            cellInfoRequestToken++
             showUnavailable("Permission missing — check Phone and Precise Location access")
         } catch (_: Exception) {
+            cellInfoRequestInFlight = false
+            cellInfoRequestToken++
             showUnavailable("Android could not provide cell information")
         }
     }
@@ -161,19 +192,23 @@ class LteMonitorService : Service() {
         val txBytes = TrafficStats.getMobileTxBytes()
         if (rxBytes < 0L || txBytes < 0L) {
             previousRxBytes = null; previousTxBytes = null; previousSpeedSampleAt = 0L
-            setSpeedText("— KB/s", null)
+            setSpeedRates(null, null)
             return
         }
         val now = SystemClock.elapsedRealtime()
         val oldRx = previousRxBytes
         val oldTx = previousTxBytes
         val elapsed = now - previousSpeedSampleAt
-        val bytesPerSecond = if (oldRx == null || oldTx == null || previousSpeedSampleAt == 0L) 0L
-        else NetworkSpeed.combinedBytesPerSecond((rxBytes - oldRx).coerceAtLeast(0L),
-            (txBytes - oldTx).coerceAtLeast(0L), elapsed)
+        val rates = if (oldRx == null || oldTx == null || previousSpeedSampleAt == 0L) {
+            TrafficRates(0L, 0L)
+        } else {
+            NetworkSpeed.rates((rxBytes - oldRx).coerceAtLeast(0L),
+                (txBytes - oldTx).coerceAtLeast(0L), elapsed)
+        }
         previousRxBytes = rxBytes; previousTxBytes = txBytes; previousSpeedSampleAt = now
-        setSpeedText(NetworkSpeed.format(bytesPerSecond), bytesPerSecond)
-        if (bytesPerSecond >= 90L * 1024L) {
+        setSpeedRates(rates.downloadBytesPerSecond, rates.uploadBytesPerSecond)
+        // The existing speed sound now follows download speed only.
+        if (rates.downloadBytesPerSecond >= 90L * 1024L) {
             if (aboveSpeedThresholdSince == 0L) aboveSpeedThresholdSince = now
             if (!speedAlertPlayed && now - aboveSpeedThresholdSince >= 5000L) {
                 SoundEffects.play(this, SoundEffects.Event.SPEED)
@@ -185,12 +220,17 @@ class LteMonitorService : Service() {
         }
     }
 
-    private fun setSpeedText(value: String, bytesPerSecond: Long?) {
-        val oldLevel = speedLevel(latestSpeedBytesPerSecond)
-        val newLevel = speedLevel(bytesPerSecond)
+    private fun setSpeedRates(downloadBytesPerSecond: Long?, uploadBytesPerSecond: Long?) {
+        val oldLevel = speedLevel(latestDownloadBytesPerSecond)
+        val newLevel = speedLevel(downloadBytesPerSecond)
+        val value = if (downloadBytesPerSecond == null || uploadBytesPerSecond == null) {
+            "↓ — KB/s  ↑ — KB/s"
+        } else {
+            "↓ ${NetworkSpeed.format(downloadBytesPerSecond)}  ↑ ${NetworkSpeed.format(uploadBytesPerSecond)}"
+        }
         if (latestSpeedText == value && oldLevel == newLevel) return
         latestSpeedText = value
-        latestSpeedBytesPerSecond = bytesPerSecond
+        latestDownloadBytesPerSecond = downloadBytesPerSecond
         refreshOngoingNotification()
     }
 
@@ -233,7 +273,8 @@ class LteMonitorService : Service() {
 
     private fun showUnavailable(reason: String) {
         currentBand = null
-        lastAlertedBand = null
+        // Keep the last confirmed band through temporary cell-info failures to
+        // avoid replaying the same Band 7 alert when readings recover.
         save(reason, -1, Int.MAX_VALUE, Int.MAX_VALUE, Int.MAX_VALUE)
         updateNotification(reason)
     }
@@ -276,7 +317,7 @@ class LteMonitorService : Service() {
     private fun statusBarIcon(): Icon {
         if (prefs.getBoolean("speed_indicator_enabled", true)) {
             // The number changes units automatically; unit text is omitted to maximize digit size.
-            val number = NetworkSpeed.statusBarLabel(latestSpeedBytesPerSecond)
+            val number = NetworkSpeed.statusBarLabel(latestDownloadBytesPerSecond)
             val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
             val numberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

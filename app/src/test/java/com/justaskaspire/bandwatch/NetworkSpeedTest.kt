@@ -4,6 +4,21 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class NetworkSpeedTest {
+    @Test fun calculatesDownloadAndUploadRatesSeparately() {
+        val rates = NetworkSpeed.rates(102_400L, 20_480L, 1_000L)
+        assertEquals(102_400L, rates.downloadBytesPerSecond)
+        assertEquals(20_480L, rates.uploadBytesPerSecond)
+    }
+    @Test fun ignoresNegativeDownloadAndUploadDeltasIndependently() {
+        val rates = NetworkSpeed.rates(-500L, 1_024L, 1_000L)
+        assertEquals(0L, rates.downloadBytesPerSecond)
+        assertEquals(1_024L, rates.uploadBytesPerSecond)
+    }
+    @Test fun returnsZeroRatesForInvalidElapsedTime() {
+        val rates = NetworkSpeed.rates(1_024L, 2_048L, 0L)
+        assertEquals(0L, rates.downloadBytesPerSecond)
+        assertEquals(0L, rates.uploadBytesPerSecond)
+    }
     @Test fun combinesDownloadAndUploadOverElapsedTime() {
         assertEquals(1_312_000L, NetworkSpeed.combinedBytesPerSecond(1_280_000L, 32_000L, 1_000L))
     }
@@ -15,6 +30,11 @@ class NetworkSpeedTest {
     }
     @Test fun returnsZeroForInvalidElapsedTime() {
         assertEquals(0L, NetworkSpeed.combinedBytesPerSecond(100L, 100L, 0L))
+    }
+    @Test fun formatsDownloadAndUploadSeparately() {
+        val rates = NetworkSpeed.rates(102_400L, 20_480L, 1_000L)
+        assertEquals("100 KB/s", NetworkSpeed.format(rates.downloadBytesPerSecond))
+        assertEquals("20 KB/s", NetworkSpeed.format(rates.uploadBytesPerSecond))
     }
     @Test fun formatsZeroAndKilobytesPerSecond() {
         assertEquals("0 KB/s", NetworkSpeed.format(0L))
