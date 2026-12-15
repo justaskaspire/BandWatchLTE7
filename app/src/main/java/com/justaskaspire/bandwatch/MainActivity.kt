@@ -335,6 +335,37 @@ class MainActivity : Activity() {
         root.addView(label("BANDWATCH", 12f, cyan, true))
         root.addView(label("Connection history", 24f, Color.WHITE, true).apply { setPadding(0, dp(5), 0, dp(4)) })
         root.addView(label("Detected switches between LTE Band 3 and Band 7.", 11f, muted, false).apply { setPadding(0, 0, 0, dp(14)) })
+        val samples = try { JSONArray(prefs.getString("signal_samples", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+        val bandSamples = (0 until samples.length()).mapNotNull { index ->
+            val item = samples.optJSONObject(index) ?: return@mapNotNull null
+            val band = item.optString("band", "")
+            if (band != "Band 3" && band != "Band 7") return@mapNotNull null
+            SignalSample(band, item.optInt("rsrp", Int.MAX_VALUE),
+                item.optInt("rsrq", Int.MAX_VALUE), item.optInt("sinr", Int.MAX_VALUE))
+        }
+        val comparison = SignalQualityAnalyzer.compare(bandSamples)
+        val comparisonCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = rounded(panel, 17)
+        }
+        comparisonCard.addView(label("BAND SIGNAL COMPARISON", 12f, cyan, true))
+        comparisonCard.addView(label(
+            comparison.recommendation ?: "Collect at least 3 valid samples on both B3 and B7 to compare them.",
+            11f, Color.WHITE, true
+        ).apply { setPadding(0, dp(7), 0, dp(10)) })
+        listOf(comparison.band3, comparison.band7).forEachIndexed { index, result ->
+            val bandName = if (index == 0) "Band 3" else "Band 7"
+            val summary = if (result == null) "$bandName: not enough valid samples" else
+                "${result.band} • ${result.sampleCount} samples • Avg RSRP ${result.averageRsrp} dBm • Radio score ${result.radioScore}/100"
+            comparisonCard.addView(label(summary, 10f, muted, false).apply { setPadding(0, dp(3), 0, dp(3)) })
+        }
+        comparisonCard.addView(label(
+            "Radio-signal estimate only; it does not measure real download speed or prove which band gives better internet performance.",
+            9f, muted, false
+        ).apply { setPadding(0, dp(8), 0, 0) })
+        root.addView(comparisonCard)
+        root.addView(space(10))
         val entries = try { JSONArray(prefs.getString("history_json", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
         if (entries.length() == 0) {
             root.addView(infoCard("No band switches recorded yet",
