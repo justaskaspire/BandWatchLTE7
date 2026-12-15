@@ -5,6 +5,8 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.TrafficStats
@@ -344,6 +346,13 @@ class MainActivity : Activity() {
                 item.optInt("rsrq", Int.MAX_VALUE), item.optInt("sinr", Int.MAX_VALUE))
         }
         val comparison = SignalQualityAnalyzer.compare(bandSamples)
+        val chartPoints = (0 until samples.length()).mapNotNull { index ->
+            val item = samples.optJSONObject(index) ?: return@mapNotNull null
+            val band = item.optString("band", "")
+            val rsrp = item.optInt("rsrp", Int.MAX_VALUE)
+            if ((band != "Band 3" && band != "Band 7") || rsrp !in -160..0) return@mapNotNull null
+            SignalHistoryPoint(item.optLong("time", 0L), band, rsrp)
+        }
         val comparisonCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
@@ -365,6 +374,21 @@ class MainActivity : Activity() {
             9f, muted, false
         ).apply { setPadding(0, dp(8), 0, 0) })
         root.addView(comparisonCard)
+        root.addView(space(10))
+        val graphCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(12))
+            background = rounded(panel, 17)
+        }
+        graphCard.addView(label("SIGNAL HISTORY • RSRP", 12f, cyan, true))
+        graphCard.addView(label("Recent LTE samples • dBm • B3 blue / B7 green", 9f, muted, false)
+            .apply { setPadding(0, dp(4), 0, dp(6)) })
+        graphCard.addView(SignalHistoryChart(this).apply {
+            points = chartPoints
+            layoutParams = LinearLayout.LayoutParams(-1, dp(175))
+            contentDescription = "Recent LTE RSRP history chart, Band 3 in blue and Band 7 in green"
+        })
+        root.addView(graphCard)
         root.addView(space(10))
         val entries = try { JSONArray(prefs.getString("history_json", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
         if (entries.length() == 0) {
