@@ -529,7 +529,7 @@ class MainActivity : Activity() {
         val oldTx = previousTxBytes
         val elapsed = now - previousSpeedSampleAt
         val rates = if (oldRx == null || oldTx == null || previousSpeedSampleAt == 0L) {
-            NetworkSpeed.TrafficRates(0L, 0L)
+            TrafficRates(0L, 0L)
         } else {
             NetworkSpeed.rates((rxBytes - oldRx).coerceAtLeast(0L),
                 (txBytes - oldTx).coerceAtLeast(0L), elapsed)
