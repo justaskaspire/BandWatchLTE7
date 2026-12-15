@@ -21,6 +21,11 @@ class BandChangePolicy(
         candidateCount = 0
     }
 
+    fun resetCandidate() {
+        candidateBand = null
+        candidateCount = 0
+    }
+
     fun update(observedBand: String, nowMs: Long): ConfirmedBandChange? {
         if (observedBand != "Band 3" && observedBand != "Band 7") {
             candidateBand = null
