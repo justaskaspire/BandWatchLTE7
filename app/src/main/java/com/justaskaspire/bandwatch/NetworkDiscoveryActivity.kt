@@ -33,7 +33,7 @@ class NetworkDiscoveryActivity : Activity() {
     private val cyan = Color.rgb(62, 220, 255)
     private val muted = Color.rgb(151, 169, 196)
     private val panel = Color.rgb(16, 25, 45)
-    private val background = Color.rgb(7, 12, 25)
+    private val bgColor = Color.rgb(7, 12, 25)
 
     private lateinit var summary: TextView
     private lateinit var timestamp: TextView
@@ -82,7 +82,7 @@ class NetworkDiscoveryActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(16), dp(18), dp(18))
-            setBackgroundColor(background)
+            setBackgroundColor(bgColor)
         }
         root.addView(TextView(this).apply {
             text = "BANDWATCH  /  NETWORK DISCOVERY"
