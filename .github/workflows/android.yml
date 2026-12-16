@@ -2,9 +2,9 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main, android-native-mvp, "feature/**"]
+    branches: [main, android-native-mvp, "feature/**", "fix/**"]
   pull_request:
-    branches: [android-native-mvp]
+    branches: [main, android-native-mvp]
   workflow_dispatch:
 
 jobs:

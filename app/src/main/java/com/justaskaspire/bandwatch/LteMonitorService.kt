@@ -26,6 +26,7 @@ import android.telephony.CellInfo
 import android.telephony.CellInfoLte
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
+import android.telephony.TelephonyCallback
 import com.justaskaspire.bandwatch.R
 import org.json.JSONArray
 import org.json.JSONObject
@@ -51,6 +52,9 @@ class LteMonitorService : Service() {
     private var cellInfoRequestInFlight = false
     private var cellInfoRequestStartedAt = 0L
     private var cellInfoRequestToken = 0L
+    private var cellInfoListenerSubId = SubscriptionManager.INVALID_SUBSCRIPTION_ID
+    private var registeredCellInfoTelephony: TelephonyManager? = null
+    private var cellInfoTelephonyCallback: TelephonyCallback? = null
     private val speedAlertPolicy = SpeedAlertPolicy()
     private val bandChangePolicy = BandChangePolicy()
     private val performanceAccumulator = PerformanceMinuteAccumulator()
@@ -89,6 +93,7 @@ class LteMonitorService : Service() {
                 SubscriptionManager.getDefaultDataSubscriptionId()
             }
             if (selectedSubId == SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+                unregisterCellInfoListener()
                 activeDataSubId = SubscriptionManager.INVALID_SUBSCRIPTION_ID
                 cellInfoRequestInFlight = false
                 cellInfoRequestToken++
@@ -109,6 +114,7 @@ class LteMonitorService : Service() {
                 .putInt("active_data_sub_id", selectedSubId).apply()
 
             val dataTelephony = telephony.createForSubscriptionId(selectedSubId)
+            registerCellInfoListener(dataTelephony, selectedSubId)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 // Avoid queuing overlapping asynchronous cell-info requests.
                 if (cellInfoRequestInFlight &&
@@ -147,6 +153,39 @@ class LteMonitorService : Service() {
             cellInfoRequestToken++
             showUnavailable("Android could not provide cell information")
         }
+    }
+
+    /**
+     * Android 12+ can push cell-info changes to the service instead of waiting
+     * for the five-second safety poll. Keep the polling/request path as a fallback
+     * for devices or modem builds that do not deliver listener events reliably.
+     */
+    private fun registerCellInfoListener(dataTelephony: TelephonyManager, subId: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || cellInfoListenerSubId == subId) return
+        unregisterCellInfoListener()
+        val callback = object : TelephonyCallback(), TelephonyCallback.CellInfoListener {
+            override fun onCellInfoChanged(cellInfo: MutableList<CellInfo>) {
+                if (activeDataSubId == subId) processCellInfo(cellInfo)
+            }
+        }
+        try {
+            dataTelephony.registerTelephonyCallback(mainExecutor, callback)
+            registeredCellInfoTelephony = dataTelephony
+            cellInfoTelephonyCallback = callback
+            cellInfoListenerSubId = subId
+        } catch (_: Exception) {
+            // Keep the existing request/poll fallback if listener registration is unavailable.
+        }
+    }
+
+    private fun unregisterCellInfoListener() {
+        val callback = cellInfoTelephonyCallback
+        if (callback != null) {
+            try { registeredCellInfoTelephony?.unregisterTelephonyCallback(callback) } catch (_: Exception) { }
+        }
+        registeredCellInfoTelephony = null
+        cellInfoTelephonyCallback = null
+        cellInfoListenerSubId = SubscriptionManager.INVALID_SUBSCRIPTION_ID
     }
 
     private fun processCellInfo(cells: List<CellInfo>?) {
@@ -422,6 +461,7 @@ class LteMonitorService : Service() {
     private fun metric(value: Int) = if (value == Int.MAX_VALUE) "—" else value.toString()
     override fun onDestroy() {
         handler.removeCallbacks(poller); handler.removeCallbacks(speedPoller)
+        unregisterCellInfoListener()
         performanceAccumulator.finish()?.let { persistPerformanceMinute(it) }
         super.onDestroy()
     }

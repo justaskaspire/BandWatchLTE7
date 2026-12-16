@@ -3,11 +3,12 @@ package com.justaskaspire.bandwatch
 data class ConfirmedBandChange(val band: String, val previousBand: String?, val shouldAlert: Boolean)
 
 /**
- * Debounces transient radio reports before treating them as a real band change.
- * Only Band 3 and Band 7 are tracked. Notification cooldown does not suppress history.
+ * Confirms the first registered serving-cell report for a new LTE band.
+ * Android 12+ cell-info callbacks are event-driven; polling remains a fallback.
+ * Only Band 3 and Band 7 are tracked. Alert cooldown does not suppress history.
  */
 class BandChangePolicy(
-    private val requiredReadings: Int = 2,
+    private val requiredReadings: Int = 1,
     private val alertCooldownMs: Long = 30_000L
 ) {
     private var candidateBand: String? = null
