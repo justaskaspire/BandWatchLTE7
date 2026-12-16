@@ -44,6 +44,7 @@ class MainActivity : Activity() {
     private lateinit var downloadResultValue: TextView
     private lateinit var uploadResultValue: TextView
     private lateinit var speedTestStatus: TextView
+    private lateinit var intelligenceText: TextView
     private lateinit var speedTestButton: Button
     @Volatile private var speedTestRunning = false
     private var selectedTab = 0
@@ -275,6 +276,9 @@ class MainActivity : Activity() {
         metrics.addView(spaceHorizontal(5))
         metrics.addView(metricCard("CELL ID", "—", "", band3Blue), metricWeight())
         root.addView(metrics)
+
+        root.addView(space(9))
+        root.addView(buildIntelligenceCard())
 
         root.addView(space(9))
         val testCard = LinearLayout(this).apply {
@@ -730,6 +734,90 @@ class MainActivity : Activity() {
         val ci = prefs.getInt("tower_ci", Int.MAX_VALUE)
         cellIdValue.text = metric(ci)
         rsrpValue.text = metric(rsrp); rsrqValue.text = metric(rsrq); sinrValue.text = metric(sinr)
+        if (::intelligenceText.isInitialized) refreshIntelligence(band, rsrp, rsrq, sinr)
+    }
+
+    private fun buildIntelligenceCard(): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(panel, 15, Color.rgb(40, 83, 112), 1)
+        }
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        heading.addView(label("OFFLINE INTELLIGENCE", 10f, cyan, true),
+            LinearLayout.LayoutParams(0, -2, 1f))
+        heading.addView(pill("ON-DEVICE", green))
+        card.addView(heading)
+        intelligenceText = label("Collecting network readings…", 11f, Color.WHITE, false).apply {
+            setPadding(0, dp(8), 0, 0)
+            setLineSpacing(dp(2).toFloat(), 1f)
+        }
+        card.addView(intelligenceText)
+        card.addView(label("Based on signal readings and recorded mobile history. No cloud AI.",
+            9f, muted, false).apply { setPadding(0, dp(7), 0, 0) })
+        return card
+    }
+
+    private fun refreshIntelligence(band: String, rsrp: Int, rsrq: Int, sinr: Int) {
+        val now = System.currentTimeMillis()
+        val performanceJson = try {
+            JSONArray(prefs.getString("performance_history_json", "[]") ?: "[]")
+        } catch (_: Exception) { JSONArray() }
+        val performance = (0 until performanceJson.length()).mapNotNull { index ->
+            val item = performanceJson.optJSONObject(index) ?: return@mapNotNull null
+            val count = item.optInt("samples", 0).coerceAtLeast(0)
+            val timestamp = item.optLong("timestamp", 0L)
+            if (count <= 0 || timestamp < now - 24L * 60L * 60L * 1000L) return@mapNotNull null
+            PerformanceMinute(
+                timestamp = timestamp,
+                averageDownloadBytesPerSecond = item.optLong("download_avg", 0L).coerceAtLeast(0L),
+                averageUploadBytesPerSecond = item.optLong("upload_avg", 0L).coerceAtLeast(0L),
+                peakDownloadBytesPerSecond = item.optLong("download_peak", 0L).coerceAtLeast(0L),
+                peakUploadBytesPerSecond = item.optLong("upload_peak", 0L).coerceAtLeast(0L),
+                sampleCount = count,
+                onlineSampleCount = item.optInt("online_samples", 0).coerceIn(0, count)
+            )
+        }
+        val bandJson = try {
+            JSONArray(prefs.getString("band_performance_history_json", "[]") ?: "[]")
+        } catch (_: Exception) { JSONArray() }
+        val bandHistory = (0 until bandJson.length()).mapNotNull { index ->
+            val item = bandJson.optJSONObject(index) ?: return@mapNotNull null
+            val observedBand = item.optString("band", "")
+            val count = item.optInt("samples", 0).coerceAtLeast(0)
+            val timestamp = item.optLong("timestamp", 0L)
+            if ((observedBand != "Band 3" && observedBand != "Band 7") ||
+                count <= 0 || timestamp < now - 24L * 60L * 60L * 1000L) return@mapNotNull null
+            BandPerformanceMinute(
+                timestamp = timestamp,
+                band = observedBand,
+                averageDownloadBytesPerSecond = item.optLong("download_avg", 0L).coerceAtLeast(0L),
+                averageUploadBytesPerSecond = item.optLong("upload_avg", 0L).coerceAtLeast(0L),
+                peakDownloadBytesPerSecond = item.optLong("download_peak", 0L).coerceAtLeast(0L),
+                peakUploadBytesPerSecond = item.optLong("upload_peak", 0L).coerceAtLeast(0L),
+                sampleCount = count
+            )
+        }
+        val input = NetworkIntelligenceInput(
+            currentBand = band.takeIf { it == "Band 3" || it == "Band 7" },
+            rsrpDbm = rsrp,
+            rsrqDb = rsrq,
+            sinrDb = sinr,
+            performanceHistory = performance,
+            bandPerformanceHistory = bandHistory
+        )
+        val insights = OfflineIntelligenceEngine.analyze(input)
+        intelligenceText.text = insights.joinToString("\n\n") { insight ->
+            val marker = if (insight.severity == InsightSeverity.WARNING) "⚠ " else "• "
+            "$marker${insight.title}\n${insight.message}"
+        }
+        intelligenceText.setTextColor(
+            if (insights.any { it.severity == InsightSeverity.WARNING }) Color.rgb(255, 211, 137)
+            else Color.WHITE
+        )
     }
 
     private fun requestAndStart() {
