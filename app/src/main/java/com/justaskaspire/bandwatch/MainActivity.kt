@@ -346,6 +346,26 @@ class MainActivity : Activity() {
                 item.optInt("rsrq", Int.MAX_VALUE), item.optInt("sinr", Int.MAX_VALUE))
         }
         val comparison = SignalQualityAnalyzer.compare(bandSamples)
+        val bandPerformanceJson = try {
+            JSONArray(prefs.getString("band_performance_history_json", "[]") ?: "[]")
+        } catch (_: Exception) { JSONArray() }
+        val bandPerformancePoints = (0 until bandPerformanceJson.length()).mapNotNull { index ->
+            val item = bandPerformanceJson.optJSONObject(index) ?: return@mapNotNull null
+            val band = item.optString("band", "")
+            val sampleCount = item.optInt("samples", 0).coerceAtLeast(0)
+            if ((band != "Band 3" && band != "Band 7") || sampleCount == 0) return@mapNotNull null
+            BandPerformanceMinute(
+                timestamp = item.optLong("timestamp", 0L),
+                band = band,
+                averageDownloadBytesPerSecond = item.optLong("download_avg", 0L).coerceAtLeast(0L),
+                averageUploadBytesPerSecond = item.optLong("upload_avg", 0L).coerceAtLeast(0L),
+                peakDownloadBytesPerSecond = item.optLong("download_peak", 0L).coerceAtLeast(0L),
+                peakUploadBytesPerSecond = item.optLong("upload_peak", 0L).coerceAtLeast(0L),
+                sampleCount = sampleCount
+            )
+        }.filter { it.timestamp >= System.currentTimeMillis() - 24L * 60L * 60L * 1000L }
+        val band3Throughput = BandPerformanceStats.summarize(bandPerformancePoints, "Band 3")
+        val band7Throughput = BandPerformanceStats.summarize(bandPerformancePoints, "Band 7")
         val performanceJson = try {
             JSONArray(prefs.getString("performance_history_json", "[]") ?: "[]")
         } catch (_: Exception) { JSONArray() }
@@ -433,6 +453,43 @@ class MainActivity : Activity() {
             9f, muted, false
         ).apply { setPadding(0, dp(8), 0, 0) })
         root.addView(comparisonCard)
+        root.addView(space(10))
+        val throughputCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = rounded(panel, 17)
+        }
+        throughputCard.addView(label("B3 / B7 INTERNET PERFORMANCE", 12f, cyan, true))
+        val enoughThroughputData = (band3Throughput?.minuteCount ?: 0) >= 3 &&
+            (band7Throughput?.minuteCount ?: 0) >= 3
+        val throughputRecommendation = if (!enoughThroughputData) {
+            "Keep monitoring on both bands. At least 3 recorded minutes per band are needed for a useful comparison."
+        } else {
+            when {
+                band3Throughput!!.averageDownloadBytesPerSecond > band7Throughput!!.averageDownloadBytesPerSecond ->
+                    "Band 3 has the higher observed average download rate."
+                band7Throughput.averageDownloadBytesPerSecond > band3Throughput.averageDownloadBytesPerSecond ->
+                    "Band 7 has the higher observed average download rate."
+                else -> "Both bands have similar observed average download rates."
+            }
+        }
+        throughputCard.addView(label(throughputRecommendation, 11f, Color.WHITE, true)
+            .apply { setPadding(0, dp(7), 0, dp(9)) })
+        listOf(band3Throughput, band7Throughput).forEachIndexed { index, result ->
+            val bandName = if (index == 0) "Band 3" else "Band 7"
+            val summary = if (result == null) {
+                "$bandName: collecting validated mobile-speed data"
+            } else {
+                "$bandName • ${result.minuteCount} min • Avg ↓ ${NetworkSpeed.format(result.averageDownloadBytesPerSecond)}  ↑ ${NetworkSpeed.format(result.averageUploadBytesPerSecond)} • Peak ↓ ${NetworkSpeed.format(result.peakDownloadBytesPerSecond)}"
+            }
+            throughputCard.addView(label(summary, 10f, muted, false)
+                .apply { setPadding(0, dp(3), 0, dp(3)) })
+        }
+        throughputCard.addView(label(
+            "Uses mobile TrafficStats while Android reports validated cellular internet. Background app traffic is included; results are observations, not a controlled speed test.",
+            9f, muted, false
+        ).apply { setPadding(0, dp(8), 0, 0) })
+        root.addView(throughputCard)
         root.addView(space(10))
         val graphCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
