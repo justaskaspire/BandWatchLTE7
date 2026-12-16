@@ -3,6 +3,7 @@ import android.app.Activity
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.os.Build
 import android.view.View
 import android.widget.*
 import org.json.JSONArray
@@ -22,7 +23,15 @@ class AiAssistantActivity : Activity() {
     private val bg = Color.rgb(7,12,25); private val panel = Color.rgb(16,25,45)
     private val cyan = Color.rgb(62,220,255); private val muted = Color.rgb(151,169,196)
 
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); buildUi(); updateKeyStatus() }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Keep the system status bar visible and use the assistant's dark surface behind it.
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        window.statusBarColor = bg
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+        buildUi()
+        updateKeyStatus()
+    }
     override fun onDestroy() { worker.shutdownNow(); super.onDestroy() }
 
     private fun buildUi() {
@@ -47,7 +56,25 @@ class AiAssistantActivity : Activity() {
         answer=txt("Your answer appears here. No chat history is stored.",12f,Color.WHITE,false).apply { setPadding(0,dp(9),0,0);setLineSpacing(dp(3).toFloat(),1f) }
         responseCard.addView(answer);root.addView(responseCard);root.addView(gap(10))
         root.addView(txt("Free-tier access and quotas are controlled by Groq and may change. Local cap: 10 requests/day. On rate limits the app stops; it never switches to paid service.",9f,muted,false))
-        val scroll=ScrollView(this).apply { isFillViewport=true;setBackgroundColor(bg);addView(root) };setContentView(scroll)
+        val scroll=ScrollView(this).apply {
+            isFillViewport=true
+            setBackgroundColor(bg)
+            // targetSdk 35 draws edge-to-edge on Android 15: inset the content below
+            // the status bar (including display cutouts) instead of letting it overlap.
+            setOnApplyWindowInsetsListener { view, insets ->
+                val topInset = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    insets.getInsets(android.view.WindowInsets.Type.statusBars()).top
+                } else {
+                    @Suppress("DEPRECATION")
+                    insets.systemWindowInsetTop
+                }
+                view.setPadding(0, topInset, 0, 0)
+                insets
+            }
+            addView(root)
+        }
+        setContentView(scroll)
+        scroll.requestApplyInsets()
     }
     private fun saveKey() {
         val value=keyInput.text.toString().trim()
