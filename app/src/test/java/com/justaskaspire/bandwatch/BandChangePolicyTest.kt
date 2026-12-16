@@ -4,43 +4,43 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BandChangePolicyTest {
-    @Test fun requiresTwoConsecutiveReadingsBeforeConfirmingChange() {
+    @Test fun confirmsFirstRegisteredServingBandReadingImmediately() {
         val policy = BandChangePolicy()
-        assertNull(policy.update("Band 7", 1_000L))
-        val confirmed = policy.update("Band 7", 6_000L)
+        val confirmed = policy.update("Band 7", 1_000L)
         assertEquals("Band 7", confirmed!!.band)
         assertNull(confirmed.previousBand)
         assertTrue(confirmed.shouldAlert)
+        assertNull(policy.update("Band 7", 1_100L))
     }
 
-    @Test fun transientSingleReadingDoesNotCreateFalseChange() {
+    @Test fun restoredBandChangesImmediatelyOnFirstDifferentReading() {
         val policy = BandChangePolicy()
         policy.restore("Band 3")
-        assertNull(policy.update("Band 7", 1_000L))
-        assertNull(policy.update("Band 3", 6_000L))
-        assertNull(policy.update("Band 7", 11_000L))
-        val confirmed = policy.update("Band 7", 16_000L)
+        val confirmed = policy.update("Band 7", 1_000L)
         assertEquals("Band 7", confirmed!!.band)
         assertEquals("Band 3", confirmed.previousBand)
+        assertTrue(confirmed.shouldAlert)
     }
 
-    @Test fun suppressesRepeatedAlertsDuringCooldownButKeepsTransitions() {
+    @Test fun cooldownSuppressesSoundButStillTracksEveryTransition() {
         val policy = BandChangePolicy(alertCooldownMs = 30_000L)
-        policy.update("Band 3", 1_000L)
-        policy.update("Band 3", 2_000L)
-        assertNull(policy.update("Band 7", 31_000L))
-        val firstChange = policy.update("Band 7", 32_000L)!!
-        assertTrue(firstChange.shouldAlert)
-        assertNull(policy.update("Band 3", 35_000L))
-        val suppressed = policy.update("Band 3", 36_000L)!!
+        val initial = policy.update("Band 3", 1_000L)!!
+        assertTrue(initial.shouldAlert)
+
+        val suppressed = policy.update("Band 7", 2_000L)!!
         assertFalse(suppressed.shouldAlert)
-        assertEquals("Band 7", suppressed.previousBand)
+        assertEquals("Band 3", suppressed.previousBand)
+
+        val afterCooldown = policy.update("Band 3", 31_000L)!!
+        assertTrue(afterCooldown.shouldAlert)
+        assertEquals("Band 7", afterCooldown.previousBand)
     }
 
-    @Test fun ignoresUnsupportedBandsAndRequiresFreshConfirmation() {
+    @Test fun ignoresUnsupportedBandsAndDoesNotRepeatSameBand() {
         val policy = BandChangePolicy()
         assertNull(policy.update("No LTE", 1_000L))
-        assertNull(policy.update("Band 3", 2_000L))
-        assertNotNull(policy.update("Band 3", 3_000L))
+        assertNull(policy.update("No LTE", 1_100L))
+        assertNotNull(policy.update("Band 3", 2_000L))
+        assertNull(policy.update("Band 3", 2_100L))
     }
 }
