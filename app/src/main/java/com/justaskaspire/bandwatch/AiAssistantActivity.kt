@@ -31,7 +31,7 @@ class AiAssistantActivity : Activity() {
         root.addView(txt("AI Network Assistant",25f,Color.WHITE,true).apply { setPadding(0,dp(6),0,dp(5)) })
         root.addView(txt("Groq is contacted only when you tap Ask. No paid fallback. Offline intelligence remains available without a key.",11f,muted,false).apply { setPadding(0,0,0,dp(14)) })
         val keyCard=card(); keyCard.addView(txt("GROQ API KEY",11f,cyan,true))
-        keyInput=EditText(this).apply { setTextColor(Color.WHITE);setHintTextColor(muted);textSize=13f;singleLine=true;inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD;setPadding(dp(10),dp(8),dp(10),dp(8));background=rounded(Color.rgb(24,36,57),10) }
+        keyInput=EditText(this).apply { setTextColor(Color.WHITE);setHintTextColor(muted);textSize=13f;isSingleLine=true;inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD;setPadding(dp(10),dp(8),dp(10),dp(8));background=rounded(Color.rgb(24,36,57),10) }
         keyCard.addView(keyInput,LinearLayout.LayoutParams(-1,dp(48)).apply { topMargin=dp(8) })
         val row=LinearLayout(this).apply { orientation=0 }
         row.addView(btn("SAVE KEY"){ saveKey() },LinearLayout.LayoutParams(0,dp(42),1f));row.addView(gapH(8))
