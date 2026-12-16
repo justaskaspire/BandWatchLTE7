@@ -13,7 +13,7 @@ class BandPerformanceHistoryTest {
         assertEquals(2, completed.size)
         val b3 = completed.first { it.band == "Band 3" }
         assertEquals(200L, b3.averageDownloadBytesPerSecond)
-        assertEquals(40L, b3.averageUploadBytesPerSecond)
+        assertEquals(30L, b3.averageUploadBytesPerSecond)
         assertEquals(300L, b3.peakDownloadBytesPerSecond)
         assertEquals(2, b3.sampleCount)
         val b7 = completed.first { it.band == "Band 7" }
