@@ -250,6 +250,22 @@ class MainActivity : Activity() {
         root.addView(hero)
 
         root.addView(space(7))
+        val discoveryCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(17), dp(15), dp(17), dp(15))
+            background = rounded(panel, 18)
+        }
+        discoveryCard.addView(label("NETWORK DISCOVERY MODE", 13f, cyan, true))
+        discoveryCard.addView(label(
+            "Scan LTE cells currently reported by your phone, including serving and visible neighbor cells.",
+            10f, muted, false
+        ).apply { setPadding(0, dp(5), 0, dp(10)) })
+        discoveryCard.addView(actionButton("OPEN NETWORK DISCOVERY", blue) {
+            startActivity(Intent(this, NetworkDiscoveryActivity::class.java))
+        }, LinearLayout.LayoutParams(-1, dp(42)))
+        root.addView(discoveryCard)
+        root.addView(space(10))
+
         val speedCard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
