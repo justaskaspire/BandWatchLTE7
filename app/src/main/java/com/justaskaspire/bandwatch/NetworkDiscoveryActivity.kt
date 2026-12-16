@@ -199,11 +199,11 @@ class NetworkDiscoveryActivity : Activity() {
 
     private fun toDiscoveredCell(info: CellInfoLte): DiscoveredCell? {
         val id: CellIdentityLte = info.cellIdentity
-        val ci = id.ci.takeIf { it >= 0 }
-        val pci = id.pci.takeIf { it >= 0 }
-        val tac = id.tac.takeIf { it >= 0 }
+        val ci = id.ci.takeIf { it >= 0 && it != Int.MAX_VALUE }
+        val pci = id.pci.takeIf { it >= 0 && it != Int.MAX_VALUE }
+        val tac = id.tac.takeIf { it >= 0 && it != Int.MAX_VALUE }
         val earfcn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            id.earfcn.takeIf { it >= 0 }
+            id.earfcn.takeIf { it >= 0 && it != Int.MAX_VALUE }
         } else null
         val signal = info.cellSignalStrength
         val rsrp = signal.rsrp.takeIf { it != Int.MAX_VALUE && it != Int.MIN_VALUE }
@@ -264,7 +264,6 @@ class NetworkDiscoveryActivity : Activity() {
 
     private fun errorMessage(code: Int): String = when (code) {
         TelephonyManager.CellInfoCallback.ERROR_TIMEOUT -> "The modem did not respond before the scan timed out."
-        TelephonyManager.CellInfoCallback.ERROR_NOT_SUPPORTED -> "This device does not support on-demand cell updates."
         TelephonyManager.CellInfoCallback.ERROR_MODEM_ERROR -> "The modem could not provide a cell update."
         else -> "Cell update failed (code $code). Try again."
     }
