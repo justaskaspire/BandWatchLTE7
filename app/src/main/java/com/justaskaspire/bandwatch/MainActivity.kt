@@ -774,6 +774,9 @@ class MainActivity : Activity() {
         card.addView(intelligenceText)
         card.addView(label("Based on signal readings and recorded mobile history. No cloud AI.",
             9f, muted, false).apply { setPadding(0, dp(7), 0, 0) })
+        card.addView(actionButton("OPEN AI NETWORK ASSISTANT", blue) {
+            startActivity(Intent(this, AiAssistantActivity::class.java))
+        }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(10) })
         return card
     }
 
