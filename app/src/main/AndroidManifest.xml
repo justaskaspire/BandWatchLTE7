@@ -21,6 +21,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".NetworkDiscoveryActivity" android:exported="false" />
         <service android:name=".LteMonitorService" android:exported="false" android:foregroundServiceType="location" />
         <activity android:name=".HistoryActivity" android:exported="false" />
         <activity
