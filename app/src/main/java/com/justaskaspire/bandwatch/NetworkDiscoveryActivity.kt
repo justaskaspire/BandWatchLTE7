@@ -41,6 +41,11 @@ class NetworkDiscoveryActivity : Activity() {
     private lateinit var scanButton: Button
     private var scanning = false
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val scanTimeout = Runnable {
+        if (scanning && !isFinishing) {
+            showScanError("The cell scan timed out. Android may be rate-limiting modem updates; try again shortly.")
+        }
+    }
     private val refreshTask = object : Runnable {
         override fun run() {
             if (!isFinishing && hasPermissions()) scanCells()
@@ -132,6 +137,8 @@ class NetworkDiscoveryActivity : Activity() {
             return
         }
         scanning = true
+        handler.removeCallbacks(scanTimeout)
+        handler.postDelayed(scanTimeout, SCAN_TIMEOUT_MS)
         scanButton.isEnabled = false
         scanButton.text = "SCANNING…"
         val manager = getSystemService(TELEPHONY_SERVICE) as TelephonyManager
@@ -211,7 +218,7 @@ class NetworkDiscoveryActivity : Activity() {
         val sinr = signal.rssnr.takeIf { it != Int.MAX_VALUE && it != Int.MIN_VALUE }
         return DiscoveredCell(
             registered = info.isRegistered,
-            band = bandFor(earfcn),
+            band = LteBandResolver.bandFor(earfcn),
             ci = ci,
             pci = pci,
             tac = tac,
@@ -220,13 +227,6 @@ class NetworkDiscoveryActivity : Activity() {
             rsrq = rsrq,
             sinr = sinr
         )
-    }
-
-    private fun bandFor(earfcn: Int?): String = when (earfcn) {
-        in 1200..1949 -> "Band 3"
-        in 2750..3449 -> "Band 7"
-        null -> "LTE band unknown"
-        else -> "Other LTE band"
     }
 
     private fun cellCard(cell: DiscoveredCell, number: Int): View {
@@ -269,6 +269,7 @@ class NetworkDiscoveryActivity : Activity() {
     }
 
     private fun finishScanUi() {
+        handler.removeCallbacks(scanTimeout)
         scanning = false
         if (::scanButton.isInitialized) {
             scanButton.isEnabled = true
@@ -332,6 +333,7 @@ class NetworkDiscoveryActivity : Activity() {
 
     companion object {
         private const val REQUEST_PERMISSIONS = 73
-        private const val REFRESH_INTERVAL_MS = 10_000L
+        private const val REFRESH_INTERVAL_MS = 30_000L
+        private const val SCAN_TIMEOUT_MS = 20_000L
     }
 }
