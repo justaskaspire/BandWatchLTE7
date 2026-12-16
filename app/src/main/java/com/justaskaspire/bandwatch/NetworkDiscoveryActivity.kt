@@ -125,7 +125,7 @@ class NetworkDiscoveryActivity : Activity() {
         })
         results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(results)
-        val scroll = ScrollView(this).apply { isFillViewport = true; setBackgroundColor(background) }
+        val scroll = ScrollView(this).apply { isFillViewport = true; setBackgroundColor(bgColor) }
         scroll.addView(root)
         setContentView(scroll)
     }
