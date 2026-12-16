@@ -58,6 +58,7 @@ class LteMonitorService : Service() {
     private val speedAlertPolicy = SpeedAlertPolicy()
     private val bandChangePolicy = BandChangePolicy()
     private val performanceAccumulator = PerformanceMinuteAccumulator()
+    private val bandPerformanceAccumulator = BandPerformanceAccumulator()
 
     private val poller = object : Runnable {
         override fun run() { requestNetworkReading(); handler.postDelayed(this, 5000) }
@@ -250,13 +251,25 @@ class LteMonitorService : Service() {
         previousRxBytes = rxBytes; previousTxBytes = txBytes; previousSpeedSampleAt = now
 
         // History collection is independent of the optional status-bar speed display.
+        val wallClockNow = System.currentTimeMillis()
+        val mobileOnline = hasValidatedMobileInternet()
         val completedMinute = performanceAccumulator.addSample(
-            System.currentTimeMillis(),
+            wallClockNow,
             rates.downloadBytesPerSecond,
             rates.uploadBytesPerSecond,
-            hasValidatedMobileInternet()
+            mobileOnline
         )
         if (completedMinute != null) persistPerformanceMinute(completedMinute)
+        if (mobileOnline) {
+            bandPerformanceAccumulator.addSample(
+                wallClockNow, currentBand,
+                rates.downloadBytesPerSecond, rates.uploadBytesPerSecond
+            ).forEach(::persistBandPerformanceMinute)
+        } else {
+            // Advance the minute boundary even while offline, flushing prior validated samples.
+            bandPerformanceAccumulator.addSample(wallClockNow, null, 0L, 0L)
+                .forEach(::persistBandPerformanceMinute)
+        }
 
         if (!enabled) return
         setSpeedRates(rates.downloadBytesPerSecond, rates.uploadBytesPerSecond)
@@ -309,6 +322,33 @@ class LteMonitorService : Service() {
         val first = (updated.length() - 1440).coerceAtLeast(0)
         for (index in first until updated.length()) trimmed.put(updated.getJSONObject(index))
         prefs.edit().putString("performance_history_json", trimmed.toString()).apply()
+    }
+
+    private fun persistBandPerformanceMinute(point: BandPerformanceMinute) {
+        val history = try {
+            JSONArray(prefs.getString("band_performance_history_json", "[]") ?: "[]")
+        } catch (_: Exception) {
+            JSONArray()
+        }
+        val updated = JSONArray()
+        for (index in 0 until history.length()) {
+            val item = history.optJSONObject(index) ?: continue
+            if (item.optLong("timestamp", -1L) != point.timestamp ||
+                item.optString("band", "") != point.band) updated.put(item)
+        }
+        updated.put(JSONObject().apply {
+            put("timestamp", point.timestamp)
+            put("band", point.band)
+            put("download_avg", point.averageDownloadBytesPerSecond)
+            put("upload_avg", point.averageUploadBytesPerSecond)
+            put("download_peak", point.peakDownloadBytesPerSecond)
+            put("upload_peak", point.peakUploadBytesPerSecond)
+            put("samples", point.sampleCount)
+        })
+        val trimmed = JSONArray()
+        val first = (updated.length() - 2880).coerceAtLeast(0)
+        for (index in first until updated.length()) trimmed.put(updated.getJSONObject(index))
+        prefs.edit().putString("band_performance_history_json", trimmed.toString()).apply()
     }
 
     private fun setSpeedRates(downloadBytesPerSecond: Long?, uploadBytesPerSecond: Long?) {
@@ -463,6 +503,7 @@ class LteMonitorService : Service() {
         handler.removeCallbacks(poller); handler.removeCallbacks(speedPoller)
         unregisterCellInfoListener()
         performanceAccumulator.finish()?.let { persistPerformanceMinute(it) }
+        bandPerformanceAccumulator.finish().forEach(::persistBandPerformanceMinute)
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null
