@@ -19,14 +19,16 @@ object AiKeyVault {
         val packed = cipher.iv + cipher.doFinal(value.trim().toByteArray(Charsets.UTF_8))
         context.getSharedPreferences(PREFS, 0).edit().putString("encrypted_key", Base64.encodeToString(packed, Base64.NO_WRAP)).apply()
     }
-    fun read(context: Context): String? = try {
-        val raw = context.getSharedPreferences(PREFS, 0).getString("encrypted_key", null) ?: return null
-        val packed = Base64.decode(raw, Base64.NO_WRAP)
-        if (packed.size <= 12) return null
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, packed.copyOfRange(0, 12)))
-        String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8)
-    } catch (_: Exception) { null }
+    fun read(context: Context): String? {
+        return try {
+            val raw = context.getSharedPreferences(PREFS, 0).getString("encrypted_key", null) ?: return null
+            val packed = Base64.decode(raw, Base64.NO_WRAP)
+            if (packed.size <= 12) return null
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, packed.copyOfRange(0, 12)))
+            String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8)
+        } catch (_: Exception) { null }
+    }
     fun clear(context: Context) {
         context.getSharedPreferences(PREFS, 0).edit().clear().apply()
         try { KeyStore.getInstance("AndroidKeyStore").apply { load(null); if (containsAlias(ALIAS)) deleteEntry(ALIAS) } } catch (_: Exception) {}
