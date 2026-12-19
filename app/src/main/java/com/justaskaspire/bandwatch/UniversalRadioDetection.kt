@@ -6,6 +6,8 @@ import android.telephony.CellInfoCdma
 import android.telephony.CellInfoGsm
 import android.telephony.CellInfoLte
 import android.telephony.CellInfoNr
+import android.telephony.CellIdentityNr
+import android.telephony.CellSignalStrengthNr
 import android.telephony.CellInfoWcdma
 
 /**
@@ -108,8 +110,10 @@ internal object UniversalRadioDetection {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                     null
                 } else {
-                    val id = info.cellIdentity
-                    val signal = info.cellSignalStrength
+                    // CellInfoNr inherits the base-typed getters on some SDK stubs.
+                    // Cast explicitly so Kotlin resolves the API-29 NR-specific methods.
+                    val id = info.cellIdentity as CellIdentityNr
+                    val signal = info.cellSignalStrength as CellSignalStrengthNr
                     UniversalRadioCell(
                         technology = RadioTechnology.NR,
                         registered = info.isRegistered,
