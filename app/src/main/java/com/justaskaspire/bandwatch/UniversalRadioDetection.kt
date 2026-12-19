@@ -119,7 +119,12 @@ internal object UniversalRadioDetection {
                         registered = info.isRegistered,
                         channelType = ChannelType.NR_ARFCN,
                         channelNumber = id.getNrarfcn().validChannel(),
-                        bandLabel = "NR band unresolved",
+                        bandLabel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            id.bands.takeIf { it.isNotEmpty() }
+                                ?.joinToString("/") { "n$it" } ?: "NR band unresolved"
+                        } else {
+                            "NR band unresolved"
+                        },
                         cellId = id.getNci().validLongId(),
                         physicalCellId = id.getPci().validIdentifier(),
                         trackingAreaCode = id.getTac().validIdentifier(),
@@ -152,13 +157,24 @@ internal object UniversalRadioDetection {
         }
     }
 
-    fun fromCellInfoList(cells: List<CellInfo>): List<UniversalRadioCell> =
-        cells.mapNotNull(::fromCellInfo)
-            .distinctBy { listOf(it.technology, it.channelNumber, it.cellId, it.physicalCellId) }
+    fun fromCellInfoList(cells: List<CellInfo>): List<UniversalRadioCell> {
+        val seen = HashSet<List<Any?>>()
+        return cells.mapNotNull(::fromCellInfo)
+            .filter { cell ->
+                val hasIdentity = cell.channelNumber != null ||
+                    cell.cellId != null || cell.physicalCellId != null
+                // Keep entries whose identity is entirely unavailable; otherwise
+                // distinct modem-reported cells could collapse into one.
+                !hasIdentity || seen.add(
+                    listOf(cell.technology, cell.channelType, cell.channelNumber,
+                        cell.cellId, cell.physicalCellId)
+                )
+            }
             .sortedWith(
                 compareByDescending<UniversalRadioCell> { it.registered }
                     .thenBy { it.technology.ordinal }
             )
+    }
 }
 
 private fun Int.validChannel(): Int? =
