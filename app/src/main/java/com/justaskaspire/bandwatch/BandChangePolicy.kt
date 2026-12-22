@@ -3,9 +3,9 @@ package com.justaskaspire.bandwatch
 data class ConfirmedBandChange(val band: String, val previousBand: String?, val shouldAlert: Boolean)
 
 /**
- * Confirms the first registered serving-cell report for a new LTE band.
+ * Confirms the first registered serving-cell report for a new cellular band.
  * Android 12+ cell-info callbacks are event-driven; polling remains a fallback.
- * Only Band 3 and Band 7 are tracked. Alert cooldown does not suppress history.
+ * Recognized LTE, WCDMA, and GSM bands are tracked. Alert cooldown does not suppress history.
  */
 class BandChangePolicy(
     private val requiredReadings: Int = 1,
@@ -17,7 +17,7 @@ class BandChangePolicy(
     private var lastAlertAt = Long.MIN_VALUE
 
     fun restore(band: String?) {
-        confirmedBand = band?.takeIf { it == "Band 3" || it == "Band 7" }
+        confirmedBand = band?.let(::normalizeLegacyLteLabel)?.takeIf(::isRecognizedBand)
         candidateBand = null
         candidateCount = 0
     }
@@ -28,7 +28,7 @@ class BandChangePolicy(
     }
 
     fun update(observedBand: String, nowMs: Long): ConfirmedBandChange? {
-        if (observedBand != "Band 3" && observedBand != "Band 7") {
+        if (!isRecognizedBand(observedBand)) {
             candidateBand = null
             candidateCount = 0
             return null
@@ -49,5 +49,14 @@ class BandChangePolicy(
             nowMs - lastAlertAt >= alertCooldownMs
         if (alertAllowed) lastAlertAt = nowMs
         return ConfirmedBandChange(observedBand, previous, alertAllowed)
+    }
+
+    private fun isRecognizedBand(band: String): Boolean =
+        band.isNotBlank() && !band.contains("unknown", ignoreCase = true) &&
+            (band.contains("Band ") || band.startsWith("2G GSM "))
+
+    private fun normalizeLegacyLteLabel(band: String): String = when (band) {
+        "Band 3", "Band 7" -> "LTE $band"
+        else -> band
     }
 }

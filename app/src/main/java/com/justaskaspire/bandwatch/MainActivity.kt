@@ -22,7 +22,7 @@ class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("bandwatch", MODE_PRIVATE) }
     private lateinit var bandValue: TextView
     private lateinit var statusValue: TextView
-    private lateinit var earfcnValue: TextView
+    private lateinit var channelValue: TextView
     private lateinit var updatedValue: TextView
     private val bg = Color.rgb(7, 12, 25)
     private val panel = Color.rgb(16, 25, 45)
@@ -84,10 +84,10 @@ class MainActivity : Activity() {
         setContentView(scroll)
 
         root.addView(label("BANDWATCH", 13f, cyan, true))
-        root.addView(label("LTE band alerts", 25f, Color.WHITE, true).apply {
+        root.addView(label("Cellular band alerts", 25f, Color.WHITE, true).apply {
             setPadding(0, dp(5), 0, dp(4))
         })
-        root.addView(label("Watch Band 3 / Band 7 changes and get download-speed alerts.", 12f, muted, false)
+        root.addView(label("Monitor LTE, 3G, and 2G band changes with download-speed alerts.", 12f, muted, false)
             .apply { setPadding(0, 0, 0, dp(16)) })
 
         val bandCard = LinearLayout(this).apply {
@@ -96,8 +96,8 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(22), dp(18), dp(20))
             background = rounded(panel, 20, Color.rgb(34, 64, 105), 1)
         }
-        bandCard.addView(label("CURRENT LTE BAND", 10f, muted, true))
-        bandValue = label("—", 54f, Color.WHITE, true).apply {
+        bandCard.addView(label("CURRENT RADIO BAND", 10f, muted, true))
+        bandValue = label("—", 27f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
             includeFontPadding = false
             setPadding(0, dp(7), 0, dp(4))
@@ -107,9 +107,9 @@ class MainActivity : Activity() {
         bandCard.addView(statusValue)
         bandCard.addView(View(this), LinearLayout.LayoutParams(1, dp(12)))
         val details = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        val earfcnBlock = detailBlock("EARFCN", "—") { earfcnValue = it }
+        val channelBlock = detailBlock("RADIO CHANNEL", "—") { channelValue = it }
         val updatedBlock = detailBlock("LAST UPDATE", "—") { updatedValue = it }
-        details.addView(earfcnBlock, LinearLayout.LayoutParams(0, -2, 1f))
+        details.addView(channelBlock, LinearLayout.LayoutParams(0, -2, 1f))
         details.addView(updatedBlock, LinearLayout.LayoutParams(0, -2, 1f))
         bandCard.addView(details)
         root.addView(bandCard)
@@ -137,8 +137,7 @@ class MainActivity : Activity() {
             background = rounded(panel, 18)
         }
         addAlertSwitch(settingsCard, "All alert sounds", "Master sound control", "sound_master", true)
-        addAlertSwitch(settingsCard, "Band 3 alert sound", "Sound when Band 3 is detected", "sound_band3", true)
-        addAlertSwitch(settingsCard, "Band 7 alert sound", "Sound when Band 7 is detected", "sound_band7", true)
+        addAlertSwitch(settingsCard, "Radio-band alert sound", "Sound when the connected cellular band changes", "sound_band_change", true)
         addAlertSwitch(settingsCard, "Download-speed alert sound", "Sound when speed rises through an enabled level", "sound_speed", true)
         listOf(50, 100, 200, 300, 500).forEach { threshold ->
             addAlertSwitch(settingsCard, "${threshold} KB/s threshold", "Alert when download speed crosses this level",
@@ -146,7 +145,7 @@ class MainActivity : Activity() {
         }
         root.addView(settingsCard)
         root.addView(spacer(12))
-        root.addView(label("Monitoring runs in the background while the persistent notification is active. Android may require Phone and Location permissions, and Location Services must be on for LTE cell readings.",
+        root.addView(label("Monitoring runs in the background while the persistent notification is active. Android may require Phone and Location permissions, and Location Services must be on for cell readings. The status-bar icon uses a compact band code; the notification shade shows the full band name.",
             10f, muted, false))
     }
 
@@ -161,15 +160,17 @@ class MainActivity : Activity() {
 
     private fun refreshBand() {
         val band = prefs.getString("band", "") ?: ""
-        val known = band == "Band 3" || band == "Band 7"
-        bandValue.text = when (band) { "Band 3" -> "BAND 3"; "Band 7" -> "BAND 7"; else -> "—" }
-        bandValue.setTextColor(if (band == "Band 7") green else blue)
-        earfcnValue.text = prefs.getInt("earfcn", -1).takeIf { it >= 0 }?.toString() ?: "—"
+        val known = RadioBandResolver.statusCodeForDisplay(band) != "?"
+        bandValue.text = if (known) band.uppercase() else "—"
+        bandValue.setTextColor(if (band.contains("Band 7")) green else blue)
+        val channelType = prefs.getString("radio_channel_type", "") ?: ""
+        val channel = prefs.getInt("radio_channel", -1)
+        channelValue.text = if (channelType.isNotBlank() && channel >= 0) "$channelType $channel" else "—"
         updatedValue.text = prefs.getString("updated", "—") ?: "—"
         statusValue.text = when {
-            known -> "LTE band detected • monitoring ${prefs.getString("active_sim_label", "mobile data") ?: "mobile data"}"
+            known -> "Band detected • monitoring ${prefs.getString("active_sim_label", "mobile data") ?: "mobile data"}"
             band.isNotBlank() -> band
-            else -> "Waiting for LTE data"
+            else -> "Waiting for registered cellular data"
         }
     }
 
@@ -186,15 +187,15 @@ class MainActivity : Activity() {
             val ok = checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED &&
                 checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
             if (ok) startMonitor() else Toast.makeText(this,
-                "Allow Phone and Location permissions to read LTE band data.", Toast.LENGTH_LONG).show()
+                "Allow Phone and Location permissions to read cellular band data.", Toast.LENGTH_LONG).show()
         }
     }
 
     private fun startMonitor() {
         val intent = Intent(this, LteMonitorService::class.java)
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
-        Toast.makeText(this, "LTE monitoring started", Toast.LENGTH_SHORT).show()
-        statusValue.text = "Starting LTE monitor…"
+        Toast.makeText(this, "Cellular monitoring started", Toast.LENGTH_SHORT).show()
+        statusValue.text = "Starting cellular monitor…"
     }
 
     private fun addAlertSwitch(parent: LinearLayout, title: String, subtitle: String, key: String,

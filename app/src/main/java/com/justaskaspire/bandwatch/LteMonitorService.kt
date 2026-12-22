@@ -21,11 +21,12 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.telephony.CellInfo
+import android.telephony.CellInfoGsm
 import android.telephony.CellInfoLte
+import android.telephony.CellInfoWcdma
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.telephony.TelephonyCallback
-import com.justaskaspire.bandwatch.R
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -38,7 +39,8 @@ class LteMonitorService : Service() {
     private val prefs by lazy { getSharedPreferences("bandwatch", MODE_PRIVATE) }
     private var lastBand: String? = null
     private var currentBand: String? = null
-    private var latestBandMessage = "Starting LTE monitor…"
+    private var currentStatusCode = "?"
+    private var latestBandMessage = "Starting cellular monitor…"
     private var latestSpeedText = "↓ 0 KB/s  ↑ 0 KB/s"
     private var latestDownloadBytesPerSecond: Long? = 0L
     private var previousRxBytes: Long? = null
@@ -66,7 +68,8 @@ class LteMonitorService : Service() {
         subscriptionManager = getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as SubscriptionManager
         lastBand = prefs.getString("history_last_band", null)
         bandChangePolicy.restore(lastBand)
-        currentBand = prefs.getString("band", null)?.takeIf { it == "Band 3" || it == "Band 7" }
+        currentBand = prefs.getString("band", null)
+        currentStatusCode = RadioBandResolver.statusCodeForDisplay(currentBand)
         createChannels()
     }
 
@@ -182,28 +185,51 @@ class LteMonitorService : Service() {
     }
 
     private fun processCellInfo(cells: List<CellInfo>?) {
-        val serving = cells?.filterIsInstance<CellInfoLte>()?.firstOrNull { it.isRegistered }
+        val serving = cells?.firstOrNull { it.isRegistered }
         if (serving == null) {
             val locationOn = try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) getSystemService(LocationManager::class.java).isLocationEnabled else true
             } catch (_: Exception) { true }
             showUnavailable(if (!locationOn) "Location Services are OFF — enable Location"
-                else "No registered LTE cell returned by Android — retrying")
+                else "No registered serving cell returned by Android — retrying")
             return
         }
-        val earfcn = serving.cellIdentity.earfcn
-        val band = LteBand.fromEarfcn(earfcn)
-        currentBand = band
-        save(band, earfcn)
-        val simLabel = prefs.getString("active_sim_label", "Active data SIM") ?: "Active data SIM"
-        updateNotification("$simLabel • current LTE band")
-        val confirmedChange = bandChangePolicy.update(band, SystemClock.elapsedRealtime())
-        if (confirmedChange != null) {
-            recordBandChange(band)
-            if (confirmedChange.shouldAlert) {
-                sendBandChangeAlert(band)
+        val reading = when (serving) {
+            is CellInfoLte -> {
+                val identity = serving.cellIdentity
+                val reportedBands = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) identity.bands else intArrayOf()
+                RadioBandResolver.lte(identity.earfcn, reportedBands)
             }
-            lastBand = band
+            is CellInfoWcdma -> {
+                val identity = serving.cellIdentity
+                val mcc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) identity.mccString
+                    else identity.mcc.takeIf { it >= 0 }?.toString()
+                RadioBandResolver.wcdma(identity.uarfcn, mcc)
+            }
+            is CellInfoGsm -> {
+                val identity = serving.cellIdentity
+                val mcc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) identity.mccString
+                    else identity.mcc.takeIf { it >= 0 }?.toString()
+                RadioBandResolver.gsm(identity.arfcn, mcc)
+            }
+            else -> null
+        }
+        if (reading == null) {
+            showUnavailable("Android reports a serving cell but its radio channel is unavailable")
+            return
+        }
+        currentBand = reading.name
+        currentStatusCode = reading.statusCode
+        save(reading.name, reading.channelType, reading.channel)
+        val simLabel = prefs.getString("active_sim_label", "Active data SIM") ?: "Active data SIM"
+        updateNotification("$simLabel • ${reading.channelType} ${reading.channel}")
+        val confirmedChange = bandChangePolicy.update(reading.name, SystemClock.elapsedRealtime())
+        if (confirmedChange != null) {
+            recordBandChange(reading.name)
+            if (confirmedChange.shouldAlert) {
+                sendBandChangeAlert(reading.name, confirmedChange.previousBand, reading.channelType, reading.channel)
+            }
+            lastBand = reading.name
         }
     }
 
@@ -269,26 +295,28 @@ class LteMonitorService : Service() {
         currentBand = null
         bandChangePolicy.resetCandidate()
         // Keep the last confirmed band through temporary cell-info failures to
-        // avoid replaying the same Band 7 alert when readings recover.
-        save(reason, -1)
+        // avoid replaying the same band alert when readings recover.
+        currentStatusCode = "?"
+        save(reason, "", -1)
         updateNotification(reason)
     }
 
-    private fun save(band: String, earfcn: Int) {
+    private fun save(band: String, channelType: String, channel: Int) {
         val time = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-        prefs.edit().putString("band", band).putInt("earfcn", earfcn)
+        prefs.edit().putString("band", band).putString("radio_channel_type", channelType)
+            .putInt("radio_channel", channel)
             .putString("updated", time).apply()
     }
 
     private fun createChannels() {
         if (Build.VERSION.SDK_INT >= 26) {
             val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(NotificationChannel("monitor", "LTE monitoring", NotificationManager.IMPORTANCE_LOW))
-            manager.createNotificationChannel(NotificationChannel("band7_sound_v2", "Band 7 alerts", NotificationManager.IMPORTANCE_HIGH).apply {
+            manager.createNotificationChannel(NotificationChannel("monitor", "Cellular monitoring", NotificationManager.IMPORTANCE_LOW))
+            manager.createNotificationChannel(NotificationChannel("band7_sound_v2", "Legacy band alerts", NotificationManager.IMPORTANCE_HIGH).apply {
                 enableVibration(true)
                 setSound(null, null)
             })
-            manager.createNotificationChannel(NotificationChannel("band_change_v1", "LTE band changes", NotificationManager.IMPORTANCE_HIGH).apply {
+            manager.createNotificationChannel(NotificationChannel("band_change_v1", "Cellular band changes", NotificationManager.IMPORTANCE_HIGH).apply {
                 enableVibration(true)
                 setSound(null, null)
             })
@@ -296,12 +324,12 @@ class LteMonitorService : Service() {
     }
 
     private fun notification(message: String): Notification {
-        val bandTitle = currentBand?.let { "BandWatch • $it" } ?: "BandWatch • LTE monitoring"
+        val bandTitle = currentBand?.let { "BandWatch • $it" } ?: "BandWatch • cellular monitoring"
         val pending = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
         return if (Build.VERSION.SDK_INT >= 26) {
             Notification.Builder(this, "monitor").setContentTitle(bandTitle).setContentText(latestSpeedText)
-                .setColor(if (currentBand == "Band 7") Color.rgb(45, 214, 130) else Color.WHITE)
+                .setColor(if (currentBand?.contains("Band 7") == true) Color.rgb(45, 214, 130) else Color.WHITE)
                 .setSubText(message)
                 .setSmallIcon(statusBarIcon()).setContentIntent(pending).setOngoing(true).build()
         } else {
@@ -311,31 +339,30 @@ class LteMonitorService : Service() {
         }
     }
 
-    /** Compact monochrome status-bar icon showing the currently detected band number. */
+    /** Compact status-bar icon; the full radio technology and band are in the notification text. */
     private fun statusBarIcon(): Icon {
-        val number = when (currentBand) { "Band 3" -> "3"; "Band 7" -> "7"; else -> "?" }
         val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             textAlign = Paint.Align.CENTER
-            textSize = 55f
+            textSize = if (currentStatusCode.length > 2) 37f else 50f
         }
-        canvas.drawText(number, 32f, 51f, paint)
+        canvas.drawText(currentStatusCode, 32f, 49f, paint)
         return Icon.createWithBitmap(bitmap)
     }
 
     private fun updateNotification(message: String) { latestBandMessage = message; refreshOngoingNotification() }
     private fun refreshOngoingNotification() { getSystemService(NotificationManager::class.java).notify(1, notification(latestBandMessage)) }
 
-    private fun sendBandChangeAlert(band: String) {
-        SoundEffects.play(this, if (band == "Band 7") SoundEffects.Event.BAND7 else SoundEffects.Event.BAND3)
+    private fun sendBandChangeAlert(band: String, previousBand: String?, channelType: String, channel: Int) {
+        SoundEffects.play(this, SoundEffects.Event.BAND_CHANGE)
         val pending = PendingIntent.getActivity(this, 7, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
-        val icon = if (band == "Band 7") R.drawable.ic_band7 else R.drawable.ic_band3
-        val alert = Notification.Builder(this, "band_change_v1").setSmallIcon(icon)
-            .setContentTitle("$band detected").setContentText("Your phone changed to LTE $band.")
+        val alert = Notification.Builder(this, "band_change_v1").setSmallIcon(statusBarIcon())
+            .setContentTitle("Cellular band changed")
+            .setContentText("${previousBand ?: "Cellular"} → $band • $channelType $channel")
             .setContentIntent(pending).setAutoCancel(true).build()
         getSystemService(NotificationManager::class.java).notify(7, alert)
     }

@@ -11,7 +11,7 @@ import android.os.Looper
  * System silent/vibrate modes are respected.
  */
 object SoundEffects {
-    enum class Event { BAND7, BAND3, SPEED, START, STOP }
+    enum class Event { BAND7, BAND3, BAND_CHANGE, SPEED, START, STOP }
 
     fun play(context: Context, event: Event, preview: Boolean = false) {
         val prefs = context.getSharedPreferences("bandwatch", Context.MODE_PRIVATE)
@@ -31,6 +31,7 @@ object SoundEffects {
         val pattern = when (event) {
             Event.BAND7 -> listOf(ToneGenerator.TONE_PROP_PROMPT to 110, ToneGenerator.TONE_PROP_BEEP to 100, ToneGenerator.TONE_PROP_PROMPT to 150)
             Event.BAND3 -> listOf(ToneGenerator.TONE_PROP_BEEP to 180)
+            Event.BAND_CHANGE -> listOf(ToneGenerator.TONE_PROP_BEEP to 100, ToneGenerator.TONE_PROP_PROMPT to 140)
             Event.SPEED -> listOf(ToneGenerator.TONE_PROP_ACK to 110, ToneGenerator.TONE_PROP_ACK to 110)
             Event.START -> listOf(ToneGenerator.TONE_PROP_PROMPT to 100, ToneGenerator.TONE_PROP_PROMPT to 100, ToneGenerator.TONE_PROP_ACK to 140)
             Event.STOP -> listOf(ToneGenerator.TONE_PROP_ACK to 100, ToneGenerator.TONE_PROP_NACK to 180)
@@ -46,6 +47,7 @@ object SoundEffects {
     private fun keyFor(event: Event): String = when (event) {
         Event.BAND7 -> "sound_band7"
         Event.BAND3 -> "sound_band3"
+        Event.BAND_CHANGE -> "sound_band_change"
         Event.SPEED -> "sound_speed"
         Event.START -> "sound_start"
         Event.STOP -> "sound_stop"
