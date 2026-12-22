@@ -20,6 +20,7 @@ class RadioBandResolverTest {
         assertEquals("3G WCDMA Band 8", RadioBandResolver.wcdma(2937)?.name)
         assertEquals("3G WCDMA Bands 5/6", RadioBandResolver.wcdma(4400)?.name)
         assertEquals("3G WCDMA Band 6", RadioBandResolver.wcdma(4400, "440")?.name)
+        assertEquals("3G WCDMA Band 20", RadioBandResolver.wcdma(4512)?.name)
         assertEquals("W1", RadioBandResolver.wcdma(10562)?.statusCode)
     }
 

@@ -18,7 +18,7 @@ class BandChangePolicyTest {
         policy.restore("Band 3")
         val confirmed = policy.update("Band 7", 1_000L)
         assertEquals("Band 7", confirmed!!.band)
-        assertEquals("Band 3", confirmed.previousBand)
+        assertEquals("LTE Band 3", confirmed.previousBand)
         assertTrue(confirmed.shouldAlert)
     }
 
