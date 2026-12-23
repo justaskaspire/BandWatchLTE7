@@ -8,7 +8,7 @@ Native Android app for cellular-band change alerts and mobile download-speed ale
 - Resolves WCDMA bands from UARFCN and GSM bands from ARFCN; where standards reuse channel numbers, it uses MCC when available and otherwise shows the ambiguity rather than claiming certainty.
 - Shows the full radio technology and band in the app and persistent notification. The status-bar icon shows a compact band code (for example, `20`, `W1`, or `90`); Android does not let ordinary apps place arbitrary persistent text directly in the system status bar.
 - Sends a notification and plays the configured sound when the recognized serving band changes, including transitions across LTE, WCDMA, and GSM.
-- Tracks mobile download and upload rates in the foreground service and alerts when download speed crosses an enabled threshold (50, 100, 200, 300, or 500 KB/s).
+- Tracks mobile download and upload rates in the foreground service and alerts when download speed crosses an enabled threshold (100, 200, 300, or 500 KB/s).
 - Lets the user start/stop monitoring and configure band/speed alert sounds and speed thresholds.
 
 ## Build
