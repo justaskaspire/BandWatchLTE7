@@ -39,7 +39,8 @@ object SoundEffects {
         val pattern = when {
             normalized.matches(Regex(".*\\bBAND 7\\b.*")) ->
                 listOf(ToneGenerator.TONE_PROP_PROMPT to 100, ToneGenerator.TONE_PROP_BEEP to 100,
-                    ToneGenerator.TONE_PROP_PROMPT to 100, ToneGenerator.TONE_PROP_BEEP to 180)
+                    ToneGenerator.TONE_PROP_PROMPT to 100, ToneGenerator.TONE_PROP_BEEP to 100,
+                    ToneGenerator.TONE_PROP_PROMPT to 180)
             normalized.matches(Regex(".*\\bBAND 3\\b.*")) ->
                 listOf(ToneGenerator.TONE_PROP_BEEP to 180, ToneGenerator.TONE_PROP_ACK to 100)
             else -> bandPattern(normalized)
@@ -64,6 +65,7 @@ object SoundEffects {
             label == "2G GSM 850" -> 171
             label == "2G GSM 450" -> 172
             label == "2G GSM 480" -> 173
+            label == "2G GSM 1800/1900" -> 176
             label.contains("GSM 1800") -> 174
             label.contains("GSM 1900") -> 175
             else -> 200 + ((label.hashCode().toLong() and 0x7fffffffL) % 425L).toInt()
