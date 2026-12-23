@@ -53,8 +53,22 @@ object SoundEffects {
     }
 
     private fun bandPattern(label: String): List<Pair<Int, Int>> {
-        // Four base-five symbols provide 625 deterministic signatures across radio-band labels.
-        var value = (label.hashCode().toLong() and 0x7fffffffL) % 625L
+        // Reserve non-overlapping codes for single LTE, WCDMA, and GSM bands.
+        // The resulting four base-five symbols are unique for every supported single-band label.
+        val lte = Regex("LTE BAND (\\d+)").find(label)?.groupValues?.get(1)?.toIntOrNull()
+        val wcdma = Regex("3G WCDMA BAND (\\d+)").find(label)?.groupValues?.get(1)?.toIntOrNull()
+        val valueForBand = when {
+            lte != null -> (lte - 1).coerceIn(0, 112)
+            wcdma != null -> 120 + wcdma.coerceIn(1, 32)
+            label == "2G GSM 900" -> 170
+            label == "2G GSM 850" -> 171
+            label == "2G GSM 450" -> 172
+            label == "2G GSM 480" -> 173
+            label.contains("GSM 1800") -> 174
+            label.contains("GSM 1900") -> 175
+            else -> 200 + ((label.hashCode().toLong() and 0x7fffffffL) % 425L).toInt()
+        }
+        var value = valueForBand.toLong()
         val digits = IntArray(4)
         for (index in digits.indices.reversed()) {
             digits[index] = (value % 5L).toInt()
