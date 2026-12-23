@@ -144,6 +144,33 @@ class MainActivity : Activity() {
                 "speed_alert_${threshold}", true, nested = true)
         }
         root.addView(settingsCard)
+
+        root.addView(spacer(12))
+        root.addView(label("SOUND PREVIEW", 12f, cyan, true))
+        root.addView(label("Tap to hear each alert signature. Band 7 has a dedicated priority sound.", 10f, muted, false)
+            .apply { setPadding(0, dp(5), 0, dp(8)) })
+        val bandPreviews = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(
+            "B7" to { SoundEffects.playBand(this@MainActivity, "LTE Band 7", preview = true) },
+            "B3" to { SoundEffects.playBand(this@MainActivity, "LTE Band 3", preview = true) },
+            "B20" to { SoundEffects.playBand(this@MainActivity, "LTE Band 20", preview = true) },
+            "3G" to { SoundEffects.playBand(this@MainActivity, "3G WCDMA Band 1", preview = true) },
+            "2G" to { SoundEffects.playBand(this@MainActivity, "2G GSM 900", preview = true) }
+        ).forEach { (title, action) ->
+            bandPreviews.addView(actionButton(title, Color.rgb(35, 48, 70), action),
+                LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
+        }
+        root.addView(bandPreviews)
+        val speedPreviews = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(6), 0, 0)
+        }
+        listOf(100, 200, 300, 500).forEach { threshold ->
+            speedPreviews.addView(actionButton("${threshold}", Color.rgb(35, 48, 70)) {
+                SoundEffects.playSpeed(this@MainActivity, threshold, preview = true)
+            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(4) })
+        }
+        root.addView(speedPreviews)
         root.addView(spacer(12))
         root.addView(label("Monitoring runs in the background while the persistent notification is active. Android may require Phone and Location permissions, and Location Services must be on for cell readings. The status-bar icon uses a compact band code; the notification shade shows the full band name.",
             10f, muted, false))
