@@ -261,7 +261,7 @@ class LteMonitorService : Service() {
         val crossedThreshold = speedAlertPolicy.update(
             rates.downloadBytesPerSecond, enabledThresholds, now
         )
-        if (crossedThreshold != null) SoundEffects.play(this, SoundEffects.Event.SPEED)
+        if (crossedThreshold != null) SoundEffects.playSpeed(this, crossedThreshold)
     }
 
     private fun setSpeedRates(downloadBytesPerSecond: Long?, uploadBytesPerSecond: Long?) {
@@ -357,7 +357,7 @@ class LteMonitorService : Service() {
     private fun refreshOngoingNotification() { getSystemService(NotificationManager::class.java).notify(1, notification(latestBandMessage)) }
 
     private fun sendBandChangeAlert(band: String, previousBand: String?, channelType: String, channel: Int) {
-        SoundEffects.play(this, SoundEffects.Event.BAND_CHANGE)
+        SoundEffects.playBand(this, band)
         val pending = PendingIntent.getActivity(this, 7, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
         val alert = Notification.Builder(this, "band_change_v1").setSmallIcon(statusBarIcon())
