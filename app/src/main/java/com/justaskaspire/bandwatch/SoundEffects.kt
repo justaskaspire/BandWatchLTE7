@@ -42,7 +42,8 @@ object SoundEffects {
                     ToneGenerator.TONE_PROP_PROMPT to 100, ToneGenerator.TONE_PROP_BEEP to 100,
                     ToneGenerator.TONE_PROP_PROMPT to 180)
             normalized.matches(Regex(".*\\bBAND 3\\b.*")) ->
-                listOf(ToneGenerator.TONE_PROP_BEEP to 180, ToneGenerator.TONE_PROP_ACK to 100)
+                listOf(ToneGenerator.TONE_PROP_BEEP to 120, ToneGenerator.TONE_PROP_ACK to 100,
+                    ToneGenerator.TONE_PROP_BEEP to 180)
             else -> bandPattern(normalized)
         }
         playPattern(context, pattern, if (preview) null else "sound_band_change", preview)
