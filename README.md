@@ -7,9 +7,9 @@ Native Android app for cellular-band change alerts and mobile download-speed ale
 - Uses the LTE band identifiers reported by Android on Android 11+, with EARFCN mappings for older Android versions. The fallback table includes LTE Band 20 and other common LTE bands.
 - Resolves WCDMA bands from UARFCN and GSM bands from ARFCN; where standards reuse channel numbers, it uses MCC when available and otherwise shows the ambiguity rather than claiming certainty.
 - Shows the full radio technology and band in the app and persistent notification. The status-bar icon shows a compact band code (for example, `20`, `W1`, or `90`); Android does not let ordinary apps place arbitrary persistent text directly in the system status bar.
-- Sends a notification and plays the configured sound when the recognized serving band changes, including transitions across LTE, WCDMA, and GSM.
-- Tracks mobile download and upload rates in the foreground service and alerts when download speed crosses an enabled threshold (100, 200, 300, or 500 KB/s).
-- Lets the user start/stop monitoring and configure band/speed alert sounds and speed thresholds.
+- Sends a notification and plays a distinct synthesized sound signature for each recognized serving band. LTE Band 7 has a dedicated priority sound; LTE, WCDMA, and GSM bands use separate signatures.
+- Tracks mobile download and upload rates in the foreground service and plays a different sound for each enabled download-speed threshold (100, 200, 300, or 500 KB/s).
+- Lets the user start/stop monitoring, enable or mute band/speed alert categories, configure speed thresholds, and preview representative band and speed sounds in the app.
 
 ## Build
 GitHub Actions runs on pushes to `main`, `android-native-mvp`, `feature/**`, and `fix/**`, on pull requests to `main` or `android-native-mvp`, or manually from the Actions tab. A successful run uploads the `BandWatch-debug-apk` artifact.
