@@ -255,7 +255,7 @@ class LteMonitorService : Service() {
 
         setSpeedRates(rates.downloadBytesPerSecond, rates.uploadBytesPerSecond)
         // Configurable download-only alerts; one alert per upward level with a 60s cooldown.
-        val enabledThresholds = listOf(50, 100, 200, 300, 500)
+        val enabledThresholds = listOf(100, 200, 300, 500)
             .filter { prefs.getBoolean("speed_alert_${it}", true) }
             .toSet()
         val crossedThreshold = speedAlertPolicy.update(
