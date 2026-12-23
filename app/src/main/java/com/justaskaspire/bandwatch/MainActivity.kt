@@ -220,12 +220,12 @@ class MainActivity : Activity() {
     }
 
     private fun openNetworkSettings() {
-        val primary = Intent(Settings.ACTION_NETWORK_SETTINGS)
+        val primary = Intent(Settings.ACTION_WIRELESS_SETTINGS)
         try {
             startActivity(primary)
         } catch (_: Exception) {
             try {
-                startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+                startActivity(Intent(Settings.ACTION_SETTINGS))
             } catch (_: Exception) {
                 Toast.makeText(this, "Open Settings > Connections > Mobile networks manually.",
                     Toast.LENGTH_LONG).show()
