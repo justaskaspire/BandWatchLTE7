@@ -139,7 +139,7 @@ class MainActivity : Activity() {
         addAlertSwitch(settingsCard, "All alert sounds", "Master sound control", "sound_master", true)
         addAlertSwitch(settingsCard, "Radio-band alert sound", "Sound when the connected cellular band changes", "sound_band_change", true)
         addAlertSwitch(settingsCard, "Download-speed alert sound", "Sound when speed rises through an enabled level", "sound_speed", true)
-        listOf(50, 100, 200, 300, 500).forEach { threshold ->
+        listOf(100, 200, 300, 500).forEach { threshold ->
             addAlertSwitch(settingsCard, "${threshold} KB/s threshold", "Alert when download speed crosses this level",
                 "speed_alert_${threshold}", true, nested = true)
         }
