@@ -6,7 +6,7 @@ package com.justaskaspire.bandwatch
  * rapid bursts when speed climbs through several levels in quick succession.
  */
 class SpeedAlertPolicy(
-    private val thresholdsKibPerSecond: List<Int> = listOf(50, 100, 200, 300, 500),
+    private val thresholdsKibPerSecond: List<Int> = listOf(100, 200, 300, 500),
     private val cooldownMillis: Long = 60_000L
 ) {
     private var highestAlertedThreshold = 0
