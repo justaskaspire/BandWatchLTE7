@@ -9,7 +9,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -128,22 +127,6 @@ class MainActivity : Activity() {
 
         root.addView(actions)
 
-        root.addView(spacer(16))
-        val networkModeCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = rounded(panel, 18)
-        }
-        networkModeCard.addView(label("4G LTE ONLY MODE", 12f, cyan, true))
-        networkModeCard.addView(label(
-            "Open your phone's network settings and select LTE/4G only for the active SIM. Android does not let a regular app change this setting directly.",
-            10f, muted, false
-        ).apply { setPadding(0, dp(6), 0, dp(10)) })
-        networkModeCard.addView(actionButton("OPEN NETWORK SETTINGS", blue) {
-            openNetworkSettings()
-        }, LinearLayout.LayoutParams(-1, dp(44)))
-        root.addView(networkModeCard)
-
         root.addView(spacer(18))
         root.addView(label("ALERT SETTINGS", 12f, cyan, true))
         root.addView(label("Configure alert sounds. Speed thresholds apply to mobile download speed.",
@@ -216,20 +199,6 @@ class MainActivity : Activity() {
             known -> "Band detected • monitoring ${prefs.getString("active_sim_label", "mobile data") ?: "mobile data"}"
             band.isNotBlank() -> band
             else -> "Waiting for registered cellular data"
-        }
-    }
-
-    private fun openNetworkSettings() {
-        val primary = Intent(Settings.ACTION_WIRELESS_SETTINGS)
-        try {
-            startActivity(primary)
-        } catch (_: Exception) {
-            try {
-                startActivity(Intent(Settings.ACTION_SETTINGS))
-            } catch (_: Exception) {
-                Toast.makeText(this, "Open Settings > Connections > Mobile networks manually.",
-                    Toast.LENGTH_LONG).show()
-            }
         }
     }
 
