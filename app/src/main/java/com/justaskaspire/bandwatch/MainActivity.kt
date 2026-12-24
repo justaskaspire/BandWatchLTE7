@@ -126,6 +126,12 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(0, dp(48), 0.55f))
 
         root.addView(actions)
+        root.addView(spacer(10))
+        root.addView(actionButton("OPEN PHONE INFO", Color.rgb(35, 48, 70)) {
+            openPhoneInfo()
+        }, LinearLayout.LayoutParams(-1, dp(46)))
+        root.addView(label("Opens Android's cellular Phone info screen when the device exposes it.",
+            10f, muted, false).apply { setPadding(dp(2), dp(5), 0, 0) })
         root.addView(spacer(18))
         root.addView(label("ALERT SETTINGS", 12f, cyan, true))
         root.addView(label("Configure alert sounds. Speed thresholds apply to mobile download speed.",
@@ -198,6 +204,37 @@ class MainActivity : Activity() {
             known -> "Band detected • monitoring ${prefs.getString("active_sim_label", "mobile data") ?: "mobile data"}"
             band.isNotBlank() -> band
             else -> "Waiting for registered cellular data"
+        }
+    }
+
+    private fun openPhoneInfo() {
+        // Android/OEM builds expose this hidden system screen under different components.
+        val targets = listOf(
+            "com.android.settings" to "com.android.settings.RadioInfo",
+            "com.android.phone" to "com.android.phone.settings.RadioInfo"
+        )
+        for ((packageName, className) in targets) {
+            try {
+                startActivity(Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_DEFAULT)
+                    setClassName(packageName, className)
+                })
+                return
+            } catch (_: Exception) {
+                // Try the next known system component.
+            }
+        }
+        // Last resort: open the dialer with Android's standard Testing-menu code.
+        try {
+            startActivity(Intent(Intent.ACTION_DIAL,
+                android.net.Uri.parse("tel:%2A%23%2A%234636%23%2A%23%2A")))
+            Toast.makeText(this,
+                "If Phone info did not open, enter *#*#4636#*#* in the dialer.",
+                Toast.LENGTH_LONG).show()
+        } catch (_: Exception) {
+            Toast.makeText(this,
+                "This Android build does not expose the Phone info screen.",
+                Toast.LENGTH_LONG).show()
         }
     }
 
