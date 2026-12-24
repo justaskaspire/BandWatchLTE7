@@ -126,6 +126,7 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(0, dp(48), 0.55f))
 
         root.addView(actions)
+
         root.addView(spacer(18))
         root.addView(label("ALERT SETTINGS", 12f, cyan, true))
         root.addView(label("Configure alert sounds. Speed thresholds apply to mobile download speed.",
